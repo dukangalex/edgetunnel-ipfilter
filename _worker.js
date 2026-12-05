@@ -1,5 +1,5 @@
-﻿/* edgetunnel-ipfilter integration 3.1.28 */
-const Version = '2026-10-08 22:23:27';
+﻿/* edgetunnel-ipfilter integration 3.1.29 */
+const Version = '2026-11-24 19:46:56';
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false;
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
 const Pages静态页面 = 'https://edt-pages.github.io', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
@@ -2520,40 +2520,65 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		}
 
 		.inline-hint-btn {
+			position: relative;
+			z-index: 10;
 			display: inline-flex;
 			align-items: center;
-			justify-content: center;
-			width: 16px;
-			height: 16px;
-			padding: 0;
-			border: 1px solid #cbd5e1;
-			border-radius: 50%;
-			background: #f1f5f9;
-			color: #94a3b8;
-			font-size: 11px;
-			font-weight: 700;
+			gap: 5px;
+			height: 26px;
+			padding: 0 12px;
+			border: 1.5px solid rgba(37, 99, 235, 0.45);
+			border-radius: 999px;
+			background: rgba(37, 99, 235, 0.10);
+			color: #ea7d17;
+			font-size: 12.5px;
+			font-weight: 600;
 			line-height: 1;
+			white-space: nowrap;
 			cursor: pointer;
-			box-shadow: 0 1px 3px rgba(148, 163, 184, 0.3);
-			transition: transform .2s ease, box-shadow .2s ease, filter .2s ease, background .2s ease, color .2s ease, border-color .2s ease;
+			transition: all .2s ease;
+		}
+
+		.inline-hint-btn svg {
+			width: 13px;
+			height: 13px;
+			flex: none;
 		}
 
 		.inline-hint-btn:hover {
+			background: linear-gradient(135deg, #14b8a6, #2563eb);
+			color: #fff;
+			border-color: transparent;
 			transform: translateY(-1px);
-			background: #e2e8f0;
-			color: #64748b;
-			border-color: #94a3b8;
-			box-shadow: 0 2px 6px rgba(148, 163, 184, 0.4);
+			box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
 		}
 
 		.inline-hint-btn:active {
 			transform: translateY(0);
-			filter: brightness(.95);
 		}
 
 		.inline-hint-btn:focus-visible {
-			outline: 2px solid #94a3b8;
+			outline: 2px solid #2563eb;
 			outline-offset: 2px;
+		}
+
+		/* 方案 D：首访引导脉冲 —— 橙色波纹从按钮扩散，播放 3 次（约 4.8s）后由 JS 移除 pulse 类 */
+		.inline-hint-btn.pulse {
+			animation: hintPulse 1.6s ease-out 3;
+		}
+
+		@keyframes hintPulse {
+			0% {
+				box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55);
+			}
+
+			70% {
+				box-shadow: 0 0 0 12px rgba(37, 99, 235, 0);
+			}
+
+			100% {
+				box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+			}
 		}
 
 		.input-wrapper {
@@ -3836,10 +3861,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			line-height: 1.7;
 		}
 
-		#qrcodeModal .modal {
-			background: #808080;
-		}
-
 		.modal-close {
 			position: absolute;
 			top: 15px;
@@ -3856,7 +3877,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		}
 
 		/* SOCKS5 模态框样式 */
-		#getMoreProxyIPModal .modal,
 		#exploreSocks5Modal .modal,
 		#exploreHTTPModal .modal,
 		#exploreHTTPSModal .modal {
@@ -3894,7 +3914,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		@media (max-width: 768px) {
 
 			/* SOCKS5和HTTP弹窗的主容器样式调整 */
-			#getMoreProxyIPModal .modal,
 			#exploreSocks5Modal .modal,
 			#exploreHTTPModal .modal,
 			#exploreHTTPSModal .modal {
@@ -3998,7 +4017,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 
 		@media (max-width: 768px) {
 
-			#getMoreProxyIPModal .modal,
 			#exploreSocks5Modal .modal,
 			#exploreHTTPModal .modal,
 			#exploreHTTPSModal .modal {
@@ -4055,6 +4073,8 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
 			-webkit-user-select: none;
 			user-select: none;
+			/* 移动端长按不要弹 iOS 的链接预览/气泡（Android 的菜单由 JS 拦 contextmenu） */
+			-webkit-touch-callout: none;
 		}
 
 		.social-link::before {
@@ -4229,303 +4249,927 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			box-shadow: 0 0 0 1px rgba(147, 51, 234, 0.2), 0 2px 8px rgba(147, 51, 234, 0.18);
 		}
 
-		.version-info-modal {
-			max-width: 520px;
+		/* ============================================================
+		   版本弹窗（关于 edgetunnel / 更新日志）
+		   样式令牌只作用于这两个弹窗，不污染其它 modal
+		   ============================================================ */
+		.version-info-modal,
+		.version-changelog-modal {
+			--vp-surface: #ffffff;
+			--vp-surface-2: #f8fafc;
+			--vp-surface-3: #eef3f9;
+			--vp-ink-1: #0f172a;
+			--vp-ink-2: #4b5768;
+			--vp-ink-3: #94a3b8;
+			--vp-line: #e6ecf4;
+			--vp-line-2: #d5dfea;
+			--vp-tl: #c6d2e0;
+			--vp-pill-bg: #101828;
+			--vp-pill-ink: #ffffff;
+			--vp-ok: #0d9b72;
+			--vp-ok-soft: rgba(16, 185, 129, 0.10);
+			--vp-ok-line: rgba(16, 185, 129, 0.30);
+			--vp-warn: #b9720b;
+			--vp-warn-soft: rgba(245, 158, 11, 0.11);
+			--vp-warn-line: rgba(245, 158, 11, 0.32);
+			--vp-violet: #2563eb;
+			--vp-violet-soft: rgba(147, 51, 234, 0.10);
+			--vp-violet-line: rgba(147, 51, 234, 0.28);
+			--vp-blue: #2563eb;
+			--vp-del-line: rgba(138, 112, 88, 0.58);
+			--vp-dep-accent: #d96a00;
+			--vp-dep-bg: #fcfdff;
+			--vp-dep-bg-h: #fffaf6;
+			--vp-dep-line: #dde5ef;
+			--vp-dep-ic-a: rgba(20, 184, 166, 0.20);
+			--vp-dep-ic-b: rgba(37, 99, 235, 0.09);
+			--vp-dep-ic-line: rgba(37, 99, 235, 0.22);
+			--vp-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Consolas, 'Liberation Mono', monospace;
+		}
+
+		/* 外壳几何用 .modal.* 提高权重：页面通用 .modal 在移动端有 padding/width 覆盖，这里要压住 */
+		.modal.version-info-modal,
+		.modal.version-changelog-modal {
+			position: relative;
+			background: var(--vp-surface);
+			color: var(--vp-ink-1);
+			border: 1px solid rgba(15, 23, 42, 0.07);
+			border-radius: 18px;
+			box-shadow: 0 28px 64px -28px rgba(15, 23, 42, 0.34), 0 2px 8px rgba(15, 23, 42, 0.05);
 			text-align: left;
+			/* overflow: hidden 裁切 ::before 顶条沿 17px 内圆角，修复圆角穿模；与移动端 .modal overflow-y:auto 行为一致 */
+			overflow: hidden;
+		}
+
+		/* 顶部品牌渐变细线，呼应页头 header 的 border-image */
+		.version-info-modal::before,
+		.version-changelog-modal::before {
+			content: '';
+			position: absolute;
+			left: 0;
+			right: 0;
+			top: 0;
+			height: 3px;
+			border-radius: 18px 18px 0 0;
+			background: linear-gradient(90deg, #14b8a6, #2563eb 50%, #14b8a6);
+			opacity: 0.9;
+			pointer-events: none;
+		}
+
+		.modal.version-info-modal {
+			width: min(560px, calc(100vw - 32px));
+			max-width: 560px;
+			padding: 26px 28px 16px;
+		}
+
+		/* ---------- 弹窗头部 ---------- */
+		.version-modal-hd {
+			display: flex;
+			align-items: flex-start;
+			gap: 13px;
+			padding: 0 34px 16px 0;
+			margin: 0 0 18px;
+			border-bottom: 1px solid var(--vp-line);
+		}
+
+		.version-modal-hd-ic {
+			flex: 0 0 44px;
+			width: 44px;
+			height: 44px;
+			border-radius: 13px;
+			display: grid;
+			place-items: center;
+			background: linear-gradient(135deg, #14b8a6, #2563eb);
+			box-shadow: 0 10px 22px -10px rgba(37, 99, 235, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+			font-size: 21px;
+			line-height: 1;
+		}
+
+		.version-modal-hd-tx {
+			display: block;
+			min-width: 0;
+			flex: 1;
+			padding-top: 1px;
 		}
 
 		.version-info-title {
-			margin: 0 0 14px;
-			font-size: 24px;
+			margin: 0;
+			font-size: 20px;
 			font-weight: 700;
-			color: #111827;
+			letter-spacing: -0.01em;
+			line-height: 1.25;
+			color: var(--vp-ink-1);
 		}
 
+		.version-modal-hd-sub {
+			margin: 4px 0 0;
+			font-size: 12.5px;
+			font-weight: 400;
+			line-height: 1.4;
+			color: var(--vp-ink-3);
+		}
+
+		/* 页面通用 .modal h2 在移动端带 margin-bottom:14px !important，这里按作用域压回 0 */
+		.version-modal-hd .version-info-title {
+			margin: 0 !important;
+		}
+
+		/* 关闭按钮：作用域覆盖通用 .modal-close，不改通用规则 */
+		.version-info-modal .modal-close,
+		.version-changelog-modal .modal-close {
+			top: 22px;
+			right: 22px;
+			width: 30px;
+			height: 30px;
+			border-radius: 9px;
+			border: 1px solid transparent;
+			background: transparent;
+			color: var(--vp-ink-3);
+			font-size: 17px;
+			line-height: 1;
+			display: grid;
+			place-items: center;
+			transition: background 0.16s, color 0.16s, border-color 0.16s;
+		}
+
+		.version-info-modal .modal-close:hover,
+		.version-changelog-modal .modal-close:hover {
+			background: var(--vp-surface-3);
+			color: var(--vp-ink-1);
+			border-color: var(--vp-line);
+		}
+
+		/* ---------- 版本对比：当前 → 最新 ---------- */
 		.version-info-summary {
+			position: relative;
 			margin: 0;
-			display: flex;
-			flex-direction: column;
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+			align-items: center;
 			gap: 10px;
-			padding: 14px 16px;
-			border-radius: 12px;
-			background: linear-gradient(135deg, rgba(148, 163, 184, 0.08) 0%, rgba(100, 116, 139, 0.06) 100%);
-			border: 1px solid rgba(148, 163, 184, 0.22);
-			color: #374151;
-			font-size: 15px;
+			padding: 16px 18px 14px;
+			border-radius: 14px;
+			background: var(--vp-surface-2);
+			border: 1px solid var(--vp-line);
+			border-left: 3px solid var(--vp-line-2);
+			color: var(--vp-ink-2);
+			font-size: 13px;
 			line-height: 1.6;
+			overflow: hidden;
+		}
+
+		.version-info-summary::after {
+			content: '';
+			position: absolute;
+			right: -40px;
+			top: -60px;
+			width: 180px;
+			height: 180px;
+			border-radius: 50%;
+			background: radial-gradient(closest-side, rgba(148, 163, 184, 0.16), transparent);
+			pointer-events: none;
 		}
 
 		.version-info-summary.state-latest {
-			background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.08) 100%);
-			border-color: rgba(16, 185, 129, 0.34);
+			border-left-color: var(--vp-ok);
+			background: linear-gradient(100deg, var(--vp-ok-soft), transparent 55%), var(--vp-surface-2);
 		}
 
 		.version-info-summary.state-outdated {
-			background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(217, 119, 6, 0.08) 100%);
-			border-color: rgba(245, 158, 11, 0.34);
+			border-left-color: var(--vp-warn);
+			background: linear-gradient(100deg, var(--vp-warn-soft), transparent 55%), var(--vp-surface-2);
 		}
 
 		.version-info-summary.state-preview {
-			background: linear-gradient(135deg, rgba(147, 51, 234, 0.12) 0%, rgba(126, 34, 206, 0.08) 100%);
-			border-color: rgba(147, 51, 234, 0.34);
-		}
-
-		.version-info-summary strong {
-			color: #111827;
-			font-weight: 700;
-		}
-
-		.version-info-summary p {
-			margin: 0;
+			border-left-color: var(--vp-violet);
+			background: linear-gradient(100deg, var(--vp-violet-soft), transparent 55%), var(--vp-surface-2);
 		}
 
 		.version-info-line {
+			position: relative;
+			z-index: 1;
+			margin: 0;
+			min-width: 0;
 			display: flex;
-			align-items: center;
-			gap: 8px;
-			flex-wrap: wrap;
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 6px;
+		}
+
+		.version-info-summary strong.version-info-k {
+			font-size: 11px;
+			font-weight: 700;
+			letter-spacing: 0.07em;
+			text-transform: uppercase;
+			line-height: 1.3;
+			color: var(--vp-ink-3);
+		}
+
+		.version-info-v {
+			font-family: var(--vp-mono);
+			font-size: 15.5px;
+			font-weight: 700;
+			letter-spacing: -0.02em;
+			line-height: 1.25;
+			color: var(--vp-ink-1);
+			white-space: nowrap;
+			max-width: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		/* 线上版本号 19 位（v2.1.20260410060317）：弹窗窄于 560px 时两列放不下，先降字号避免贴边 */
+		@media (max-width: 560px) {
+			.version-info-v {
+				font-size: 14px;
+			}
+		}
+
+		.version-info-arrow {
+			position: relative;
+			z-index: 1;
+			display: grid;
+			place-items: center;
+			color: var(--vp-ink-3);
+			opacity: 0.75;
+		}
+
+		.version-info-arrow svg {
+			display: block;
+			width: 18px;
+			height: 18px;
 		}
 
 		.version-state-tip {
 			display: inline-flex;
 			align-items: center;
 			justify-content: center;
-			padding: 2px 8px;
+			padding: 2.5px 8px;
 			border-radius: 999px;
-			font-size: 12px;
+			font-size: 11px;
 			font-weight: 700;
-			line-height: 1.35;
+			line-height: 1.4;
 			border: 1px solid transparent;
+			white-space: nowrap;
 		}
 
 		.version-state-tip.is-latest {
-			color: #065f46;
-			background: rgba(16, 185, 129, 0.16);
-			border-color: rgba(16, 185, 129, 0.4);
+			color: var(--vp-ok);
+			background: var(--vp-ok-soft);
+			border-color: var(--vp-ok-line);
 		}
 
 		.version-state-tip.is-outdated {
-			color: #92400e;
-			background: rgba(245, 158, 11, 0.16);
-			border-color: rgba(245, 158, 11, 0.4);
+			color: var(--vp-warn);
+			background: var(--vp-warn-soft);
+			border-color: var(--vp-warn-line);
 		}
 
 		.version-state-tip.is-preview {
-			color: #6b21a8;
-			background: rgba(147, 51, 234, 0.16);
-			border-color: rgba(147, 51, 234, 0.4);
+			color: var(--vp-violet);
+			background: var(--vp-violet-soft);
+			border-color: var(--vp-violet-line);
 		}
 
+		/* 状态提示语：纯 CSS 依据 .state-* 切换三条文案 */
+		.version-info-hint {
+			position: relative;
+			z-index: 1;
+			grid-column: 1 / -1;
+			margin-top: 13px;
+			padding-top: 12px;
+			border-top: 1px dashed var(--vp-line);
+			font-size: 12px;
+			line-height: 1.55;
+			color: var(--vp-ink-2);
+		}
+
+		.version-hint-item {
+			display: none;
+			align-items: flex-start;
+			gap: 7px;
+		}
+
+		.version-hint-item i {
+			flex: 0 0 14px;
+			width: 14px;
+			height: 14px;
+			margin-top: 1px;
+			border-radius: 50%;
+			display: grid;
+			place-items: center;
+			color: #fff;
+		}
+
+		.version-hint-item i svg {
+			display: block;
+			width: 9px;
+			height: 9px;
+		}
+
+		.version-hint-item.version-hint-outdated i {
+			background: var(--vp-warn);
+		}
+
+		.version-hint-item.version-hint-latest i {
+			background: var(--vp-ok);
+		}
+
+		.version-hint-item.version-hint-preview i {
+			background: var(--vp-violet);
+		}
+
+		.version-info-summary.state-outdated .version-hint-outdated {
+			display: flex;
+		}
+
+		.version-info-summary.state-latest .version-hint-latest {
+			display: flex;
+		}
+
+		.version-info-summary.state-preview .version-hint-preview {
+			display: flex;
+		}
+
+		/* ---------- 动作区：两种部署方式完全等权 ---------- */
 		.version-info-actions {
-			margin-top: 16px;
+			margin-top: 18px;
 			display: flex;
 			flex-direction: column;
 			gap: 10px;
 		}
 
-		.version-info-actions .btn {
+		.version-deploy-label {
+			display: flex;
+			align-items: center;
+			gap: 9px;
+			margin: 0;
+			font-size: 11px;
+			font-weight: 700;
+			letter-spacing: 0.09em;
+			line-height: 1.3;
+			text-transform: uppercase;
+			color: var(--vp-ink-2);
+		}
+
+		.version-deploy-label::after {
+			content: '';
+			flex: 1;
+			height: 1px;
+			background: linear-gradient(90deg, var(--vp-line), transparent);
+		}
+
+		.version-deploy-list {
+			display: grid;
+			grid-template-columns: 1fr;
+			gap: 0;
+			border: 1px solid var(--vp-dep-line);
+			border-radius: 13px;
+			overflow: hidden;
+			background: var(--vp-dep-bg);
+			box-shadow: 0 1px 2px rgba(15, 23, 42, 0.035);
+		}
+
+		.version-info-actions .btn-version-copy,
+		.version-info-actions .btn-version-download {
+			display: flex;
+			align-items: center;
+			gap: 11px;
 			width: 100%;
+			padding: 10px 13px;
+			border: 0;
+			border-top: 1px solid var(--vp-dep-line);
+			border-radius: 0;
+			background: transparent;
+			box-shadow: none;
+			font-family: inherit;
+			font-size: 13.5px;
+			font-weight: 400;
+			letter-spacing: 0;
+			line-height: 1.3;
+			color: var(--vp-ink-1);
+			text-align: left;
+			cursor: pointer;
+			transition: background 0.16s ease;
 		}
 
-		.btn-version-copy {
-			background: linear-gradient(135deg, #10b981 0, #059669 100%);
-			color: #fff;
-			box-shadow: 0 4px 15px rgba(16, 185, 129, 0.35);
-			user-select: none;
-			-webkit-user-select: none;
-			-webkit-touch-callout: none;
+		.version-info-actions .btn-version-copy:first-child {
+			border-top: 0;
 		}
 
-		.btn-version-copy:hover {
-			transform: translateY(-2px);
-			box-shadow: 0 6px 24px rgba(16, 185, 129, 0.42);
+		/* 下载进行中：保留占位，视觉降权，避免重复触发 */
+		.version-info-actions .btn-version-download:disabled {
+			cursor: progress;
+			opacity: 0.6;
 		}
 
-		.btn-version-copy:active {
-			transform: translateY(0);
-			box-shadow: 0 2px 10px rgba(16, 185, 129, 0.3);
+		.version-info-actions .btn-version-copy:hover,
+		.version-info-actions .btn-version-download:hover,
+		.version-info-actions .btn-version-copy:active,
+		.version-info-actions .btn-version-download:active {
+			background: var(--vp-dep-bg-h);
+			box-shadow: none;
+			transform: none;
 		}
 
-		.btn-version-copy.easter-egg-shaking {
-			animation: egg-tremble 0.13s linear infinite;
+		.version-info-actions .btn-version-copy:focus-visible,
+		.version-info-actions .btn-version-download:focus-visible {
+			outline: 2px solid rgba(37, 99, 235, 0.55);
+			outline-offset: -2px;
 		}
 
-		.btn-version-copy.egg-release {
-			animation: egg-release 0.22s ease-out forwards;
+		.version-deploy-ic {
+			flex: 0 0 32px;
+			width: 32px;
+			height: 32px;
+			border-radius: 10px;
+			display: grid;
+			place-items: center;
+			color: var(--vp-dep-accent);
+			background: linear-gradient(135deg, var(--vp-dep-ic-a), var(--vp-dep-ic-b));
+			border: 1px solid var(--vp-dep-ic-line);
+			box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
 		}
 
-		@keyframes egg-tremble {
-
-			0%,
-			100% {
-				transform: translate(0, 0);
-			}
-
-			25% {
-				transform: translate(-1.5px, 0.5px);
-			}
-
-			50% {
-				transform: translate(1.5px, -0.5px);
-			}
-
-			75% {
-				transform: translate(-1px, 0.5px);
-			}
+		.version-deploy-ic svg {
+			display: block;
+			width: 17px;
+			height: 17px;
 		}
 
-		@keyframes egg-release {
-			0% {
-				transform: scale(1);
-			}
-
-			50% {
-				transform: scale(1.04);
-			}
-
-			100% {
-				transform: scale(1);
-			}
+		.version-deploy-tx {
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+			min-width: 0;
 		}
 
-		@media (prefers-reduced-motion: reduce) {
-
-			.btn-version-copy.easter-egg-shaking,
-			.btn-version-copy.egg-release {
-				animation: none;
-			}
+		.version-deploy-tx b {
+			font-size: 13.5px;
+			font-weight: 700;
+			line-height: 1.3;
+			letter-spacing: -0.005em;
+			color: var(--vp-ink-1);
 		}
 
-		.btn-version-download {
-			background: linear-gradient(135deg, #3b82f6 0, #2563eb 100%);
-			color: #fff;
-			box-shadow: 0 4px 15px rgba(59, 130, 246, 0.35);
+		.version-deploy-tx small {
+			font-size: 11px;
+			font-weight: 400;
+			line-height: 1.4;
+			letter-spacing: 0.01em;
+			color: var(--vp-ink-3);
 		}
 
-		.btn-version-download:hover {
-			transform: translateY(-2px);
-			box-shadow: 0 6px 24px rgba(59, 130, 246, 0.42);
+		/* 右侧 chevron：暗示"走这条路" */
+		.version-info-actions .btn-version-copy::after,
+		.version-info-actions .btn-version-download::after {
+			content: '';
+			flex: 0 0 8px;
+			width: 8px;
+			height: 8px;
+			margin-left: auto;
+			margin-right: 3px;
+			border-right: 1.7px solid var(--vp-ink-3);
+			border-top: 1.7px solid var(--vp-ink-3);
+			transform: rotate(45deg);
+			opacity: 0.55;
+			transition: border-color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
 		}
 
-		.btn-version-download:active {
-			transform: translateY(0);
-			box-shadow: 0 2px 10px rgba(59, 130, 246, 0.3);
+		.version-info-actions .btn-version-copy:hover::after,
+		.version-info-actions .btn-version-download:hover::after {
+			border-color: var(--vp-dep-accent);
+			opacity: 1;
+			transform: rotate(45deg) translate(2px, -2px);
 		}
 
-		.btn-version-changelog {
-			background: linear-gradient(135deg, #f59e0b 0, #d97706 100%);
-			color: #fff;
-			box-shadow: 0 4px 15px rgba(245, 158, 11, 0.35);
+		/* ---------- 页脚：信息入口 + 关闭 ---------- */
+		.version-info-footer {
+			margin-top: 14px;
+			padding-top: 12px;
+			border-top: 1px solid var(--vp-line);
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
 		}
 
-		.btn-version-changelog:hover {
-			transform: translateY(-2px);
-			box-shadow: 0 6px 24px rgba(245, 158, 11, 0.42);
+		.version-info-footer .btn-version-changelog {
+			display: inline-flex;
+			align-items: center;
+			gap: 7px;
+			margin-left: -8px;
+			padding: 6px 8px;
+			border: 0;
+			border-radius: 9px;
+			background: transparent;
+			box-shadow: none;
+			font-size: 12.5px;
+			font-weight: 600;
+			letter-spacing: 0;
+			color: var(--vp-ink-2);
+			cursor: pointer;
+			transition: background 0.16s, color 0.16s;
 		}
 
-		.btn-version-changelog:active {
-			transform: translateY(0);
-			box-shadow: 0 2px 10px rgba(245, 158, 11, 0.3);
+		.version-info-footer .btn-version-changelog svg {
+			width: 15px;
+			height: 15px;
+			flex: 0 0 15px;
+			color: var(--vp-dep-accent);
+			transition: transform 0.16s;
 		}
 
-		.version-changelog-modal {
+		.version-info-footer .btn-version-changelog:hover {
+			background: var(--vp-surface-3);
+			color: var(--vp-ink-1);
+			box-shadow: none;
+			transform: none;
+		}
+
+		.version-info-footer .btn-version-changelog:hover svg {
+			transform: translateX(-1px);
+		}
+
+		.version-info-footer .btn-version-close,
+		.version-changelog-actions .btn-version-close {
+			height: 38px;
+			padding: 0 14px;
+			border: 1px solid transparent;
+			border-radius: 12px;
+			background: transparent;
+			box-shadow: none;
+			font-size: 13px;
+			font-weight: 600;
+			letter-spacing: 0;
+			color: var(--vp-ink-2);
+			cursor: pointer;
+			transition: background 0.16s, color 0.16s;
+		}
+
+		.version-info-footer .btn-version-close:hover,
+		.version-changelog-actions .btn-version-close:hover {
+			background: var(--vp-surface-3);
+			color: var(--vp-ink-1);
+			box-shadow: none;
+			transform: none;
+		}
+
+		/* ============================================================
+		   更新日志弹窗
+		   ============================================================ */
+		.modal.version-changelog-modal {
 			width: min(1120px, 96vw);
 			max-width: 1120px;
-			text-align: left;
+			padding: 24px 26px 18px;
 		}
 
+		.version-changelog-legend {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			padding: 8px 0 2px 26px;
+		}
+
+		/* 图例即跳转入口：点一下滚到对应版本行 */
+		.version-legend-item {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			padding: 4px 8px;
+			border: 0;
+			border-radius: 7px;
+			background: transparent;
+			font-family: inherit;
+			font-size: 11px;
+			font-weight: 600;
+			line-height: 1.4;
+			letter-spacing: 0.02em;
+			color: var(--vp-ink-3);
+			cursor: pointer;
+			transition: background 0.16s ease, color 0.16s ease;
+		}
+
+		.version-legend-item:hover {
+			background: var(--vp-surface-3);
+			color: var(--vp-ink-1);
+		}
+
+		.version-legend-item:active {
+			background: var(--vp-surface-3);
+		}
+
+		.version-legend-item:focus-visible {
+			outline: 2px solid var(--vp-warn-line);
+			outline-offset: 1px;
+		}
+
+		.version-legend-item[disabled] {
+			cursor: default;
+			opacity: 0.34;
+		}
+
+		.version-legend-item[disabled]:hover {
+			background: transparent;
+			color: var(--vp-ink-3);
+		}
+
+		.version-legend-item[disabled] .version-legend-arrow {
+			display: none;
+		}
+
+		.version-legend-arrow {
+			width: 11px;
+			height: 11px;
+			flex: 0 0 11px;
+			opacity: 0.42;
+			transition: opacity 0.16s ease, transform 0.16s ease;
+		}
+
+		.version-legend-item:hover .version-legend-arrow {
+			opacity: 0.9;
+		}
+
+		/* 日志由新到旧排列：最新版本永远在最上方，箭头朝上；当前版本在下方则朝下 */
+		.version-legend-item[data-dir="up"] .version-legend-arrow {
+			transform: rotate(180deg);
+		}
+
+		.version-legend-item[data-dir="down"]:hover .version-legend-arrow {
+			transform: translateY(1px);
+		}
+
+		.version-legend-item[data-dir="up"]:hover .version-legend-arrow {
+			transform: rotate(180deg) translateY(1px);
+		}
+
+		.version-legend-item i {
+			width: 7px;
+			height: 7px;
+			border-radius: 50%;
+			display: block;
+			flex: 0 0 7px;
+		}
+
+		.version-legend-item i.is-latest {
+			background: var(--vp-ok);
+			box-shadow: 0 0 0 3px var(--vp-ok-soft);
+		}
+
+		.version-legend-item i.is-current {
+			background: var(--vp-warn);
+			box-shadow: 0 0 0 3px var(--vp-warn-soft);
+		}
+
+		/* 纯容器：卡片自带底色，不再套一层灰框 */
 		.version-changelog-wrapper {
+			position: relative;
 			margin-top: 0;
-			padding: 12px;
-			border-radius: 12px;
-			border: 1px solid rgba(148, 163, 184, 0.28);
-			background: linear-gradient(135deg, rgba(248, 250, 252, 0.95) 0%, rgba(241, 245, 249, 0.92) 100%);
+			padding: 0;
+			border: 0;
+			border-radius: 0;
+			background: transparent;
+		}
+
+		/* 时间轴竖线：画在容器上，节点滑过其上 */
+		.version-changelog-wrapper::before {
+			content: '';
+			position: absolute;
+			left: 11px;
+			top: 12px;
+			bottom: 12px;
+			width: 2px;
+			border-radius: 2px;
+			background: linear-gradient(180deg, var(--vp-tl) 0%, var(--vp-tl) 86%, transparent 100%);
+			pointer-events: none;
 		}
 
 		.version-changelog-content {
+			position: relative;
 			max-height: min(68vh, 760px);
 			overflow-y: auto;
-			padding-right: 6px;
-			color: #1f2937;
-			font-size: 14px;
-			line-height: 1.7;
+			padding: 14px 10px 18px 34px;
+			color: var(--vp-ink-2);
+			font-size: 13px;
+			line-height: 1.65;
 			word-break: break-word;
+			scrollbar-width: thin;
+			overscroll-behavior: contain;
+		}
+
+		.version-changelog-content::-webkit-scrollbar {
+			width: 9px;
+		}
+
+		.version-changelog-content::-webkit-scrollbar-track {
+			background: transparent;
+		}
+
+		.version-changelog-content::-webkit-scrollbar-thumb {
+			background: var(--vp-line-2);
+			border-radius: 99px;
+			border: 3px solid var(--vp-surface);
+			background-clip: content-box;
+		}
+
+		.version-changelog-content::-webkit-scrollbar-thumb:hover {
+			background: var(--vp-ink-3);
+			background-clip: content-box;
 		}
 
 		.version-changelog-content h3 {
 			margin: 12px 0 8px;
-			font-size: 16px;
+			font-size: 15px;
 			font-weight: 700;
-			color: #111827;
+			color: var(--vp-ink-1);
 		}
 
 		.version-changelog-content .changelog-version-row {
-			margin: 12px 0 10px;
-			padding: 10px 12px;
-			border-radius: 12px;
-			border: 1px solid rgba(148, 163, 184, 0.34);
-			background: linear-gradient(135deg, rgba(226, 232, 240, 0.55) 0%, rgba(241, 245, 249, 0.74) 100%);
+			position: relative;
 			display: block;
+			margin: 0 0 12px;
+			padding: 14px 16px 12px;
+			border: 1px solid var(--vp-line);
+			border-radius: 14px;
+			background: var(--vp-surface-2);
+			transition: border-color 0.2s ease, box-shadow 0.2s ease;
+		}
+
+		.version-changelog-content .changelog-version-row:last-child {
+			margin-bottom: 4px;
+		}
+
+		.version-changelog-content .changelog-version-row:hover {
+			border-color: var(--vp-line-2);
+			box-shadow: 0 10px 26px -18px rgba(15, 23, 42, 0.35);
+		}
+
+		/* 时间轴节点 */
+		.version-changelog-content .changelog-version-row::before {
+			content: '';
+			position: absolute;
+			left: -28px;
+			top: 19px;
+			width: 12px;
+			height: 12px;
+			border-radius: 50%;
+			background: var(--vp-surface);
+			border: 2px solid var(--vp-line-2);
+			box-shadow: 0 0 0 3px var(--vp-surface);
+			transition: border-color 0.2s, background 0.2s;
 		}
 
 		.version-changelog-content .changelog-version-row.is-latest {
-			border-color: rgba(16, 185, 129, 0.52);
-			background: linear-gradient(135deg, rgba(16, 185, 129, 0.2) 0%, rgba(5, 150, 105, 0.1) 100%);
-			box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.22);
+			box-shadow: inset 3px 0 0 var(--vp-ok);
+		}
+
+		.version-changelog-content .changelog-version-row.is-latest::before {
+			border-color: var(--vp-ok);
+			background: var(--vp-ok);
 		}
 
 		.version-changelog-content .changelog-version-row.is-current {
-			border-color: rgba(245, 158, 11, 0.62);
-			background: linear-gradient(135deg, rgba(245, 158, 11, 0.2) 0%, rgba(217, 119, 6, 0.1) 100%);
-			box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.24);
+			box-shadow: inset 3px 0 0 var(--vp-warn);
+			background: linear-gradient(100deg, var(--vp-warn-soft), transparent 45%), var(--vp-surface-2);
 		}
 
-		.version-changelog-content .changelog-version-row.is-current.is-latest {
-			border-color: rgba(16, 185, 129, 0.62);
-			background: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(245, 158, 11, 0.14) 100%);
-			box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.22), 0 0 0 1px rgba(245, 158, 11, 0.38);
+		.version-changelog-content .changelog-version-row.is-current::before {
+			border-color: var(--vp-warn);
+			background: var(--vp-warn);
+		}
+
+		/* 同时命中最新与当前：节点取绿，左侧强调条取橙 */
+		.version-changelog-content .changelog-version-row.is-latest.is-current {
+			box-shadow: inset 3px 0 0 var(--vp-warn);
+		}
+
+		.version-changelog-content .changelog-version-row.is-latest.is-current::before {
+			border-color: var(--vp-ok);
+			background: var(--vp-ok);
+		}
+
+		.version-changelog-content .changelog-version-row.is-current:hover,
+		.version-changelog-content .changelog-version-row.is-latest.is-current:hover {
+			box-shadow: inset 3px 0 0 var(--vp-warn), 0 10px 26px -18px rgba(15, 23, 42, 0.35);
+		}
+
+		/* 图例跳转命中后的短暂描边，帮用户确认"就是这一条" */
+		.version-changelog-content .changelog-version-row.is-jump-target {
+			outline: 2px solid var(--vp-ink-3);
+			outline-offset: 2px;
+			animation: versionJumpRing 1.4s ease-out forwards;
+		}
+
+		.version-changelog-content .changelog-version-row.is-jump-target.is-latest {
+			outline-color: var(--vp-ok);
+		}
+
+		.version-changelog-content .changelog-version-row.is-jump-target.is-current {
+			outline-color: var(--vp-warn);
+		}
+
+		@keyframes versionJumpRing {
+			0% {
+				outline-offset: 2px;
+			}
+
+			55% {
+				outline-offset: 2px;
+			}
+
+			100% {
+				outline-offset: 6px;
+				outline-color: transparent;
+			}
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.version-changelog-content .changelog-version-row.is-jump-target {
+				animation: none;
+				outline-color: var(--vp-ink-3);
+			}
+		}
+
+		/* 最新版本的呼吸光晕 */
+		.version-changelog-content .changelog-version-row.is-latest::after {
+			content: '';
+			position: absolute;
+			left: -31px;
+			top: 16px;
+			width: 18px;
+			height: 18px;
+			border-radius: 50%;
+			background: var(--vp-ok-soft);
+			animation: versionNodePulse 2.8s ease-out infinite;
+			pointer-events: none;
+		}
+
+		@keyframes versionNodePulse {
+			0% {
+				transform: scale(0.6);
+				opacity: 0.75;
+			}
+
+			70% {
+				transform: scale(1.55);
+				opacity: 0;
+			}
+
+			100% {
+				transform: scale(1.55);
+				opacity: 0;
+			}
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.version-changelog-content .changelog-version-row.is-latest::after {
+				animation: none;
+			}
 		}
 
 		.version-changelog-content .changelog-version-head {
 			display: flex;
 			align-items: center;
-			justify-content: space-between;
-			gap: 10px;
+			gap: 9px;
 			flex-wrap: wrap;
 		}
 
 		.version-changelog-content .changelog-version-main {
 			display: flex;
 			align-items: center;
-			gap: 8px;
+			gap: 9px;
+			min-width: 0;
 			flex-wrap: wrap;
 		}
 
 		.version-changelog-content .changelog-version-badge {
 			display: inline-flex;
 			align-items: center;
-			padding: 2px 10px;
-			border-radius: 999px;
-			background: #111827;
-			color: #fff;
-			font-size: 12px;
+			padding: 3.5px 9px;
+			border-radius: 7px;
+			background: var(--vp-pill-bg);
+			color: var(--vp-pill-ink);
+			font-family: var(--vp-mono);
+			font-size: 12.5px;
 			font-weight: 700;
 			line-height: 1.4;
-			letter-spacing: 0.2px;
+			letter-spacing: -0.01em;
+			white-space: nowrap;
 		}
 
 		.version-changelog-content .changelog-version-date {
-			font-size: 11px;
-			color: #475569;
+			font-size: 11.5px;
 			font-weight: 400;
-			opacity: 0.82;
+			font-variant-numeric: tabular-nums;
+			letter-spacing: 0.01em;
+			color: var(--vp-ink-3);
 		}
 
 		.version-changelog-content .changelog-version-meta {
 			margin-left: auto;
 			display: flex;
 			align-items: center;
-			gap: 8px;
+			gap: 6px;
 			flex-wrap: wrap;
 		}
 
@@ -4533,104 +5177,158 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		.version-changelog-content .changelog-version-latest {
 			display: inline-flex;
 			align-items: center;
-			padding: 2px 8px;
+			padding: 2.5px 8px;
+			border: 1px solid transparent;
 			border-radius: 999px;
-			font-size: 12px;
+			font-size: 11px;
 			font-weight: 700;
-			line-height: 1.35;
+			line-height: 1.4;
 			white-space: nowrap;
 		}
 
 		.version-changelog-content .changelog-version-latest {
-			color: #065f46;
-			border: 1px solid rgba(16, 185, 129, 0.46);
-			background: rgba(16, 185, 129, 0.2);
+			color: var(--vp-ok);
+			background: var(--vp-ok-soft);
+			border-color: var(--vp-ok-line);
 		}
 
 		.version-changelog-content .changelog-version-current {
-			color: #92400e;
-			border: 1px solid rgba(245, 158, 11, 0.54);
-			background: rgba(245, 158, 11, 0.2);
+			color: var(--vp-warn);
+			background: var(--vp-warn-soft);
+			border-color: var(--vp-warn-line);
 		}
 
 		.version-changelog-content .changelog-version-body {
-			margin-top: 10px;
-			padding-top: 10px;
-			border-top: 1px dashed rgba(100, 116, 139, 0.35);
-		}
-
-		.version-changelog-content .changelog-version-row.is-latest .changelog-version-body {
-			border-top-color: rgba(16, 185, 129, 0.42);
-		}
-
-		.version-changelog-content .changelog-version-row.is-current .changelog-version-body {
-			border-top-color: rgba(245, 158, 11, 0.46);
+			margin-top: 11px;
+			padding-top: 11px;
+			border-top: 1px dashed var(--vp-line);
 		}
 
 		.version-changelog-content .changelog-version-body h4 {
-			margin: 10px 0 6px;
-			font-size: 14px;
+			margin: 11px 0 6px;
+			font-size: 12.5px;
 			font-weight: 700;
-			color: #1f2937;
+			letter-spacing: 0.02em;
+			line-height: 1.4;
+			color: var(--vp-ink-1);
 		}
 
 		.version-changelog-content .changelog-version-body .changelog-subtitle {
 			display: flex;
 			align-items: center;
-			gap: 8px;
+			gap: 7px;
+			margin: 11px 0 6px;
+			font-size: 12.5px;
+			font-weight: 700;
+			letter-spacing: 0.02em;
+			line-height: 1.4;
 		}
 
+		.version-changelog-content .changelog-version-body .changelog-subtitle:first-child {
+			margin-top: 0;
+		}
+
+		/* 图标保留 SVG，改为浅色圆底 + currentColor 描边跟随类型色 */
 		.version-changelog-content .changelog-version-body .changelog-subtitle-icon {
 			display: inline-flex;
 			align-items: center;
 			justify-content: center;
-			width: 16px;
-			height: 16px;
-			flex: 0 0 16px;
-			opacity: 0.95;
+			width: 18px;
+			height: 18px;
+			flex: 0 0 18px;
+			border-radius: 6px;
+			color: currentColor;
+			background: rgba(148, 163, 184, 0.14);
+			background: color-mix(in srgb, currentColor 13%, transparent);
+			opacity: 1;
 		}
 
 		.version-changelog-content .changelog-version-body .changelog-subtitle-icon svg {
 			display: block;
-			width: 16px;
-			height: 16px;
+			width: 11px;
+			height: 11px;
+		}
+
+		.version-changelog-content .changelog-version-body .changelog-subtitle-text {
+			min-width: 0;
 		}
 
 		.version-changelog-content .changelog-version-body .changelog-subtitle.is-new {
-			color: #047857;
-		}
-
-		.version-changelog-content .changelog-version-body .changelog-subtitle.is-debug {
-			color: #bd70ff;
+			color: var(--vp-ok);
 		}
 
 		.version-changelog-content .changelog-version-body .changelog-subtitle.is-improve {
-			color: #2563eb;
+			color: var(--vp-blue);
+		}
+
+		.version-changelog-content .changelog-version-body .changelog-subtitle.is-debug {
+			color: var(--vp-violet);
 		}
 
 		.version-changelog-content .changelog-version-body .changelog-subtitle.is-delete {
-			color: #8a7058;
+			color: var(--vp-ink-3);
 		}
 
-		.version-changelog-content .changelog-version-body ul.changelog-sublist.is-new>li::marker {
-			color: #047857;
+		.version-changelog-content .changelog-version-body ul,
+		.version-changelog-content .changelog-version-body ul.changelog-sublist {
+			margin: 0 0 10px;
+			padding: 0 0 0 15px;
+			list-style: none;
 		}
 
-		.version-changelog-content .changelog-version-body ul.changelog-sublist.is-debug>li::marker {
-			color: #bd70ff;
+		.version-changelog-content .changelog-version-body ul:last-child {
+			margin-bottom: 0;
 		}
 
-		.version-changelog-content .changelog-version-body ul.changelog-sublist.is-improve>li::marker {
-			color: #2563eb;
+		.version-changelog-content .changelog-version-body li {
+			position: relative;
+			margin: 0 0 5px;
+			padding-left: 12px;
+			font-size: 13px;
+			line-height: 1.65;
+			color: var(--vp-ink-2);
 		}
 
-		.version-changelog-content .changelog-version-body ul.changelog-sublist.is-delete>li::marker {
-			color: #8a7058;
+		.version-changelog-content .changelog-version-body li:last-child {
+			margin-bottom: 0;
+		}
+
+		.version-changelog-content .changelog-version-body li::before {
+			content: '';
+			position: absolute;
+			left: 0;
+			top: 9px;
+			width: 4px;
+			height: 4px;
+			border-radius: 50%;
+			background: var(--vp-ink-3);
+			opacity: 0.55;
+		}
+
+		/* 四态列表点色（替代原 ::marker 方案） */
+		.version-changelog-content .changelog-version-body ul.changelog-sublist.is-new>li::before {
+			background: var(--vp-ok);
+			opacity: 0.9;
+		}
+
+		.version-changelog-content .changelog-version-body ul.changelog-sublist.is-improve>li::before {
+			background: var(--vp-blue);
+			opacity: 0.9;
+		}
+
+		.version-changelog-content .changelog-version-body ul.changelog-sublist.is-debug>li::before {
+			background: var(--vp-violet);
+			opacity: 0.9;
+		}
+
+		.version-changelog-content .changelog-version-body ul.changelog-sublist.is-delete>li::before {
+			background: var(--vp-ink-3);
+			opacity: 0.55;
 		}
 
 		.version-changelog-content .changelog-version-body ul.changelog-sublist.is-delete>li {
 			text-decoration: line-through;
-			text-decoration-color: rgba(138, 112, 88, 0.58);
+			text-decoration-color: var(--vp-del-line);
 			text-decoration-thickness: 1px;
 		}
 
@@ -4638,44 +5336,65 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			margin: 0 0 10px;
 		}
 
-		.version-changelog-content .changelog-version-body ul {
-			margin: 0 0 10px 18px;
-			padding: 0;
-		}
-
-		.version-changelog-content .changelog-version-body li {
-			margin: 0 0 6px;
+		.version-changelog-content del {
+			text-decoration: line-through;
+			text-decoration-thickness: 1px;
+			opacity: 0.55;
 		}
 
 		.version-changelog-content code {
-			padding: 1px 6px;
-			border-radius: 6px;
-			background: rgba(15, 23, 42, 0.08);
-			font-size: 12px;
+			font-family: var(--vp-mono);
+			padding: 1px 5px;
+			border: 1px solid var(--vp-line);
+			border-radius: 5px;
+			background: var(--vp-surface-3);
+			font-size: 11.5px;
+			color: var(--vp-ink-1);
 		}
 
 		.version-changelog-content a {
-			color: #2563eb;
+			color: var(--vp-blue);
 			text-decoration: none;
 			font-weight: 600;
+			border-bottom: 1px solid transparent;
 		}
 
 		.version-changelog-content a:hover {
-			text-decoration: underline;
+			text-decoration: none;
+			border-bottom-color: currentColor;
 		}
 
 		.version-changelog-placeholder {
 			margin: 0;
-			color: #6b7280;
+			font-size: 12.5px;
+			color: var(--vp-ink-3);
 		}
 
 		.version-changelog-actions {
-			margin-top: 12px;
-			display: block;
+			margin-top: 14px;
+			padding-top: 12px;
+			border-top: 1px solid var(--vp-line);
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
 		}
 
-		.version-changelog-actions .btn {
-			width: 100%;
+		.version-changelog-note {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			font-size: 11.5px;
+			letter-spacing: 0.01em;
+			color: var(--vp-ink-3);
+		}
+
+		.version-changelog-note::before {
+			content: '';
+			width: 5px;
+			height: 5px;
+			border-radius: 50%;
+			background: var(--vp-line-2);
 		}
 
 		/* 复选框样式 */
@@ -4878,26 +5597,128 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				font-size: 11px;
 			}
 
-			.version-info-modal {
-				padding: 22px 16px;
+			.modal.version-info-modal {
+				width: calc(100vw - 24px);
+				padding: 20px 18px 14px;
+			}
+
+			.version-modal-hd {
+				gap: 11px;
+				padding-bottom: 13px;
+				margin-bottom: 14px;
+			}
+
+			.version-modal-hd-ic {
+				flex: 0 0 38px;
+				width: 38px;
+				height: 38px;
+				border-radius: 11px;
+				font-size: 18px;
 			}
 
 			.version-info-title {
-				font-size: 20px;
+				font-size: 17px;
+			}
+
+			.version-modal-hd-sub {
+				font-size: 11.5px;
+			}
+
+			.version-info-modal .modal-close,
+			.version-changelog-modal .modal-close {
+				top: 16px;
+				right: 16px;
 			}
 
 			.version-info-summary {
-				font-size: 14px;
-				padding: 12px;
+				grid-template-columns: minmax(0, 1fr);
+				gap: 10px;
+				padding: 14px;
 			}
 
-			.version-changelog-wrapper {
-				padding: 10px;
+			.version-info-arrow {
+				justify-self: start;
+				margin-left: 1px;
+			}
+
+			.version-info-arrow svg {
+				transform: rotate(90deg);
+			}
+
+			.version-info-v {
+				font-size: 14px;
+			}
+
+			.version-deploy-ic {
+				flex: 0 0 28px;
+				width: 28px;
+				height: 28px;
+				border-radius: 9px;
+			}
+
+			.version-deploy-ic svg {
+				width: 15px;
+				height: 15px;
+			}
+
+			.version-deploy-tx b {
+				font-size: 12.5px;
+			}
+
+			.version-deploy-tx small {
+				font-size: 10.5px;
+			}
+
+			.version-info-footer {
+				flex-wrap: wrap;
+			}
+
+			.modal.version-changelog-modal {
+				width: calc(100vw - 24px);
+				padding: 18px 16px 14px;
+			}
+
+			.version-changelog-legend {
+				gap: 12px;
+				padding-left: 26px;
+			}
+
+			.version-changelog-wrapper::before {
+				left: 7px;
 			}
 
 			.version-changelog-content {
 				max-height: 58vh;
-				font-size: 13px;
+				font-size: 12.5px;
+				padding: 12px 6px 14px 26px;
+			}
+
+			.version-changelog-content .changelog-version-row {
+				padding: 12px 13px 10px;
+			}
+
+			.version-changelog-content .changelog-version-row::before {
+				left: -23px;
+				top: 17px;
+				width: 10px;
+				height: 10px;
+			}
+
+			.version-changelog-content .changelog-version-row.is-latest::after {
+				left: -26px;
+				top: 14px;
+				width: 16px;
+				height: 16px;
+			}
+
+			.version-changelog-content .changelog-version-badge {
+				font-size: 11.5px;
+				padding: 2.5px 7px;
+			}
+
+			.version-changelog-content .changelog-version-meta {
+				margin-left: 0;
+				width: 100%;
 			}
 
 			.page-wrapper {
@@ -5098,10 +5919,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			border-color: var(--border-color)
 		}
 
-		html.dark-mode #qrcodeModal .modal {
-			background: #808080;
-		}
-
 		html.dark-mode .modal input,
 		html.dark-mode .modal select,
 		html.dark-mode .modal textarea {
@@ -5236,175 +6053,79 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			outline-color: rgba(251, 191, 36, 0.7);
 		}
 
-		html.dark-mode .version-info-title {
-			color: #f3f4f6;
+		/* 版本弹窗 · 夜间：仅覆写令牌 + 少量必要的具体规则 */
+		html.dark-mode .modal.version-info-modal,
+		html.dark-mode .modal.version-changelog-modal {
+			--vp-surface: #1a1a1a;
+			--vp-surface-2: #212121;
+			--vp-surface-3: #282828;
+			--vp-ink-1: #f2f2f2;
+			--vp-ink-2: #b6b6b6;
+			--vp-ink-3: #828282;
+			--vp-line: #2e2e2e;
+			--vp-line-2: #3c3c3c;
+			--vp-tl: #414141;
+			--vp-pill-bg: #2b2b2b;
+			--vp-pill-ink: #f7f7f7;
+			--vp-ok: #34d399;
+			--vp-ok-soft: rgba(16, 185, 129, 0.16);
+			--vp-ok-line: rgba(52, 211, 153, 0.34);
+			--vp-warn: #fbbf24;
+			--vp-warn-soft: rgba(245, 158, 11, 0.16);
+			--vp-warn-line: rgba(251, 191, 36, 0.34);
+			--vp-violet: #c4b5fd;
+			--vp-violet-soft: rgba(147, 51, 234, 0.18);
+			--vp-violet-line: rgba(196, 181, 253, 0.32);
+			--vp-blue: #93c5fd;
+			--vp-del-line: rgba(209, 182, 147, 0.7);
+			--vp-dep-accent: #fbbf24;
+			--vp-dep-bg: #212121;
+			--vp-dep-bg-h: #2a2620;
+			--vp-dep-line: #383838;
+			--vp-dep-ic-a: rgba(251, 191, 36, 0.16);
+			--vp-dep-ic-b: rgba(251, 191, 36, 0.05);
+			--vp-dep-ic-line: rgba(251, 191, 36, 0.20);
+
+			background: var(--vp-surface);
+			color: var(--vp-ink-1);
+			border-color: rgba(255, 255, 255, 0.07);
+			box-shadow: 0 30px 72px -26px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(255, 255, 255, 0.015);
 		}
 
-		html.dark-mode .version-info-summary {
-			color: #d1d5db;
-			border-color: rgba(100, 116, 139, 0.34);
-			background: linear-gradient(135deg, rgba(100, 116, 139, 0.2) 0%, rgba(71, 85, 105, 0.15) 100%);
+		html.dark-mode .version-info-modal .modal-close,
+		html.dark-mode .version-changelog-modal .modal-close {
+			color: var(--vp-ink-3);
 		}
 
-		html.dark-mode .version-info-summary.state-latest {
-			border-color: rgba(52, 211, 153, 0.5);
-			background: linear-gradient(135deg, rgba(16, 185, 129, 0.24) 0%, rgba(5, 150, 105, 0.18) 100%);
+		html.dark-mode .version-info-modal .modal-close:hover,
+		html.dark-mode .version-changelog-modal .modal-close:hover {
+			background: var(--vp-surface-3);
+			color: var(--vp-ink-1);
+			border-color: var(--vp-line);
 		}
 
-		html.dark-mode .version-info-summary.state-outdated {
-			border-color: rgba(251, 191, 36, 0.5);
-			background: linear-gradient(135deg, rgba(245, 158, 11, 0.24) 0%, rgba(217, 119, 6, 0.18) 100%);
+		html.dark-mode .version-info-modal .version-modal-hd-ic,
+		html.dark-mode .version-changelog-modal .version-modal-hd-ic {
+			box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 		}
 
-		html.dark-mode .version-info-summary.state-preview {
-			border-color: rgba(196, 181, 253, 0.56);
-			background: linear-gradient(135deg, rgba(147, 51, 234, 0.24) 0%, rgba(126, 34, 206, 0.18) 100%);
+		html.dark-mode .version-deploy-ic {
+			box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 		}
 
-		html.dark-mode .version-info-summary strong {
-			color: #f9fafb;
-		}
-
-		html.dark-mode .version-state-tip.is-latest {
-			color: #bbf7d0;
-			background: rgba(16, 185, 129, 0.24);
-			border-color: rgba(52, 211, 153, 0.52);
-		}
-
-		html.dark-mode .version-state-tip.is-outdated {
-			color: #fde68a;
-			background: rgba(245, 158, 11, 0.24);
-			border-color: rgba(251, 191, 36, 0.52);
-		}
-
-		html.dark-mode .version-state-tip.is-preview {
-			color: #e9d5ff;
-			background: rgba(147, 51, 234, 0.24);
-			border-color: rgba(196, 181, 253, 0.52);
-		}
-
-		html.dark-mode .btn-version-changelog {
-			background: linear-gradient(135deg, #f59e0b 0, #b45309 100%);
-			box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4);
-		}
-
-		html.dark-mode .version-changelog-wrapper {
-			border-color: rgba(100, 116, 139, 0.46);
-			background: linear-gradient(135deg, rgba(30, 41, 59, 0.75) 0%, rgba(15, 23, 42, 0.75) 100%);
-		}
-
-		html.dark-mode .version-changelog-content {
-			color: #e5e7eb;
-		}
-
-		html.dark-mode .version-changelog-content h3,
-		html.dark-mode .version-changelog-content .changelog-version-body h4 {
-			color: #f9fafb;
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-body .changelog-subtitle.is-new {
-			color: #6ee7b7;
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-body .changelog-subtitle.is-debug {
-			color: #bd70ff;
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-body .changelog-subtitle.is-improve {
-			color: #93c5fd;
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-body .changelog-subtitle.is-delete {
-			color: #d1b693;
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-body ul.changelog-sublist.is-new>li::marker {
-			color: #6ee7b7;
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-body ul.changelog-sublist.is-debug>li::marker {
-			color: #bd70ff;
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-body ul.changelog-sublist.is-improve>li::marker {
-			color: #93c5fd;
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-body ul.changelog-sublist.is-delete>li::marker {
-			color: #d1b693;
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-body ul.changelog-sublist.is-delete>li {
-			text-decoration-color: rgba(209, 182, 147, 0.7);
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-row {
-			border-color: rgba(148, 163, 184, 0.38);
-			background: linear-gradient(135deg, rgba(51, 65, 85, 0.45) 0%, rgba(30, 41, 59, 0.52) 100%);
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-row.is-latest {
-			border-color: rgba(52, 211, 153, 0.56);
-			background: linear-gradient(135deg, rgba(5, 150, 105, 0.32) 0%, rgba(4, 120, 87, 0.2) 100%);
-			box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.22);
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-row.is-current {
-			border-color: rgba(251, 191, 36, 0.68);
-			background: linear-gradient(135deg, rgba(245, 158, 11, 0.34) 0%, rgba(217, 119, 6, 0.2) 100%);
-			box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.26);
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-row.is-current.is-latest {
-			border-color: rgba(52, 211, 153, 0.62);
-			background: linear-gradient(135deg, rgba(5, 150, 105, 0.28) 0%, rgba(245, 158, 11, 0.24) 100%);
-			box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.24), 0 0 0 1px rgba(251, 191, 36, 0.46);
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-badge {
-			background: rgba(15, 23, 42, 0.9);
-			color: #f8fafc;
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-date {
-			color: #94a3b8;
-			opacity: 0.84;
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-latest {
-			color: #bbf7d0;
-			border-color: rgba(52, 211, 153, 0.6);
-			background: rgba(5, 150, 105, 0.35);
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-current {
-			color: #fde68a;
-			border-color: rgba(251, 191, 36, 0.66);
-			background: rgba(245, 158, 11, 0.36);
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-body {
-			border-top-color: rgba(148, 163, 184, 0.44);
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-row.is-latest .changelog-version-body {
-			border-top-color: rgba(52, 211, 153, 0.45);
-		}
-
-		html.dark-mode .version-changelog-content .changelog-version-row.is-current .changelog-version-body {
-			border-top-color: rgba(251, 191, 36, 0.5);
+		html.dark-mode .version-changelog-content::-webkit-scrollbar-thumb {
+			border-color: var(--vp-surface);
 		}
 
 		html.dark-mode .version-changelog-content code {
-			background: rgba(148, 163, 184, 0.22);
+			background: var(--vp-surface-3);
+			border-color: var(--vp-line);
 		}
 
-		html.dark-mode .version-changelog-content a {
-			color: #93c5fd;
-		}
-
-		html.dark-mode .version-changelog-placeholder {
-			color: #94a3b8;
+		html.dark-mode .version-info-footer .btn-version-close,
+		html.dark-mode .version-changelog-actions .btn-version-close {
+			background: transparent;
+			color: var(--vp-ink-2);
 		}
 
 		html.dark-mode .btn-secondary {
@@ -5417,6 +6138,12 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			background: linear-gradient(135deg, #0891b2 0, #065f73 100%) !important;
 			color: #fff !important;
 			box-shadow: 0 4px 15px rgba(8, 145, 178, 0.3) !important;
+		}
+
+		html.dark-mode .btn-tg-import {
+			background: linear-gradient(135deg, #229ed9 0, #1a7fb0 100%) !important;
+			color: #fff !important;
+			box-shadow: 0 4px 15px rgba(34, 158, 217, 0.3) !important;
 		}
 
 		html.dark-mode .btn-mode-toggle {
@@ -5687,10 +6414,10 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			margin-bottom: 20px;
 			color: #1f2937;
 			display: flex;
-			justify-content: space-between;
+			justify-content: flex-start;
 			align-items: center;
 			cursor: pointer;
-			gap: 10px;
+			gap: 12px;
 		}
 
 		.module-title.non-collapsible {
@@ -5711,6 +6438,45 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			transform: rotate(0deg);
 			transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease, fill 0.2s ease, box-shadow 0.2s ease;
 		}
+
+		.module-icon {
+			width: 34px;
+			height: 34px;
+			flex: 0 0 34px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			box-sizing: border-box;
+			border-radius: 10px;
+			color: var(--ic-light, #6b7280);
+			background: rgba(var(--ic-rgb, 107, 114, 128), 0.12);
+			border: 1px solid rgba(var(--ic-rgb, 107, 114, 128), 0.26);
+			box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+		}
+
+		.module-icon svg {
+			width: 21px;
+			height: 21px;
+			display: block;
+		}
+
+		html.dark-mode .module-icon {
+			color: var(--ic-dark, #9ca3af);
+			background: rgba(var(--ic-rgb, 107, 114, 128), 0.16);
+			border-color: rgba(var(--ic-rgb, 107, 114, 128), 0.34);
+			box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+		}
+
+		.module-icon--usage { --ic-light: #2563eb; --ic-dark: #fb923c; --ic-rgb: 37, 99, 235; }
+		.module-icon--network { --ic-light: #0ea5e9; --ic-dark: #38bdf8; --ic-rgb: 14, 165, 233; }
+		.module-icon--link { --ic-light: #6366f1; --ic-dark: #818cf8; --ic-rgb: 99, 102, 241; }
+		.module-icon--bolt { --ic-light: #f59e0b; --ic-dark: #fbbf24; --ic-rgb: 245, 158, 11; }
+		.module-icon--config { --ic-light: #64748b; --ic-dark: #94a3b8; --ic-rgb: 100, 116, 139; }
+		.module-icon--ech { --ic-light: #059669; --ic-dark: #34d399; --ic-rgb: 5, 150, 105; }
+		.module-icon--cdn { --ic-light: #f97316; --ic-dark: #fb923c; --ic-rgb: 249, 115, 22; }
+		.module-icon--convert { --ic-light: #14b8a6; --ic-dark: #2dd4bf; --ic-rgb: 20, 184, 166; }
+		.module-icon--notify { --ic-light: #f43f5e; --ic-dark: #fb7185; --ic-rgb: 244, 63, 94; }
+		.module-icon--log { --ic-light: #3b82f6; --ic-dark: #a78bfa; --ic-rgb: 139, 92, 246; }
 
 		.module-title:not(.non-collapsible):hover .collapse-icon {
 			background: #f9fafb;
@@ -5774,6 +6540,469 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 
 		.module .input-wrapper input {
 			flex: 1
+		}
+
+		/* PROXYIP 输入框：右侧常用域名下拉入口 */
+		.proxyip-input-box {
+			position: relative;
+			display: flex;
+			flex: 1;
+			min-width: 0;
+		}
+
+		.proxyip-input-box #proxyIP {
+			/* 右侧留给 44px 触发按钮 + 1px 分隔线 + 2px 边框内缩 */
+			padding-right: 48px;
+		}
+
+		/* 勾选「启用自动获取」时文本框只作展示，弱化成灰字 */
+		.proxyip-input-box #proxyIP.proxyip-auto-mode {
+			color: #9ca3af !important;
+		}
+
+		.proxyip-input-box #proxyIP.proxyip-auto-mode::placeholder {
+			color: #9ca3af;
+			opacity: 1;
+		}
+
+		html.dark-mode .proxyip-input-box #proxyIP.proxyip-auto-mode::placeholder {
+			color: var(--text-secondary, #9ca3af);
+		}
+
+		/* ========== PROXYIP 预设下拉（自绘面板，替代原生 select） ==========
+		   面板由 JS portal 到 document.body 下：.module 卡片的 backdrop-filter 会创建
+		   层叠上下文，面板留在卡片内时 z-index 再大也会被后续兄弟卡片盖住；
+		   面板改 position:fixed，left/top/width 由 JS 依据输入框 rect 实时计算；
+		   z-index 取 500：浮于卡片之上，远低于模态遮罩 .modal-overlay 的 2000000000 级 */
+		#proxyIPSection .proxyip-picker-trigger,
+		#echModule .proxyip-picker-trigger {
+			position: absolute;
+			top: 2px;
+			right: 2px;
+			bottom: 2px;
+			width: 44px;
+			padding: 0;
+			margin: 0;
+			border: 0;
+			border-left: 1px solid var(--input-border, #e5e7eb);
+			border-radius: 0 10px 10px 0;
+			background: transparent;
+			color: #9ca3af;
+			cursor: pointer;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			transition: color .2s ease, background .2s ease;
+		}
+
+		#proxyIPSection .proxyip-picker-trigger:hover,
+		#echModule .proxyip-picker-trigger:hover {
+			color: #b45309;
+			background: rgba(20, 184, 166, .1);
+		}
+
+		#proxyIPSection .proxyip-picker-trigger:focus-visible,
+		#echModule .proxyip-picker-trigger:focus-visible {
+			outline: 2px solid #14b8a6;
+			outline-offset: -2px;
+		}
+
+		#proxyIPSection .proxyip-picker-trigger .proxyip-picker-chev,
+		#echModule .proxyip-picker-trigger .proxyip-picker-chev {
+			transition: transform .2s ease;
+		}
+
+		/* 展开态：按钮琥珀底、箭头旋转、输入框获得聚焦环（与页面 input:focus 风格一致）
+		   注意带 #proxyIPSection / #echModule 前缀提权，避免被上方含 ID 的基础规则压过 */
+		#proxyIPSection .proxyip-input-box.proxyip-picker-open .proxyip-picker-trigger,
+		#echModule .ech-picker-box.proxyip-picker-open .proxyip-picker-trigger {
+			color: #b45309;
+			background: rgba(20, 184, 166, .1);
+		}
+
+		.proxyip-input-box.proxyip-picker-open .proxyip-picker-chev,
+		.ech-picker-box.proxyip-picker-open .proxyip-picker-chev {
+			transform: rotate(180deg);
+		}
+
+		.proxyip-input-box.proxyip-picker-open #proxyIP,
+		.ech-picker-box.proxyip-picker-open > input[type="text"] {
+			border-color: #14b8a6 !important;
+			box-shadow: 0 0 0 3px rgba(20, 184, 166, .1) !important;
+		}
+
+		/* 悬浮面板：fixed 定位，left/top/width 全部由 JS 依据 .proxyip-input-box 的
+		   getBoundingClientRect 计算——与文本框等宽等位、正下方 6px；
+		   下方空间不足且上方更大时翻转到输入框上方（.proxyip-picker-panel-flip） */
+		#proxyIPPresetPanel,
+		#echDNSPresetPanel,
+		#echSNIPresetPanel {
+			position: fixed;
+			left: 0;
+			top: 0;
+			z-index: 500;
+			width: 300px;
+			/* 移动端防横向溢出兜底（JS 已主动钳制宽度，此处双保险） */
+			max-width: calc(100vw - 16px);
+			padding: 6px;
+			background: #ffffff;
+			border: 1px solid #e5e7eb;
+			border-radius: 14px;
+			box-shadow: 0 18px 44px rgba(15, 23, 42, .16);
+			opacity: 0;
+			transform: translateY(-4px) scale(.98);
+			transform-origin: top left;
+			pointer-events: none;
+			/* 收起时同步隐藏，避免内部按钮仍可被 Tab 聚焦 */
+			visibility: hidden;
+			transition: opacity .16s cubic-bezier(.2, .8, .3, 1),
+				transform .16s cubic-bezier(.2, .8, .3, 1),
+				visibility 0s linear .16s;
+		}
+
+		/* 上翻模式：从底部原点向下展开（须写在展开态规则之前，
+		   展开态的 transform:none 才能以同级特异性后到覆盖） */
+		#proxyIPPresetPanel.proxyip-picker-panel-flip,
+		#echDNSPresetPanel.proxyip-picker-panel-flip,
+		#echSNIPresetPanel.proxyip-picker-panel-flip {
+			transform: translateY(4px) scale(.98);
+			transform-origin: bottom left;
+		}
+
+		/* 展开态：显隐 class 直接加在面板元素上——面板已 portal 到 body，
+		   不再是 .proxyip-input-box / .ech-picker-box 的后代，原「box 开合 class + 后代选择器」失效 */
+		#proxyIPPresetPanel.proxyip-picker-panel-open,
+		#echDNSPresetPanel.proxyip-picker-panel-open,
+		#echSNIPresetPanel.proxyip-picker-panel-open {
+			opacity: 1;
+			transform: none;
+			pointer-events: auto;
+			visibility: visible;
+			transition: opacity .16s cubic-bezier(.2, .8, .3, 1),
+				transform .16s cubic-bezier(.2, .8, .3, 1);
+		}
+
+		/* 滚动区：6px 细滚动条，滑块主题色随日夜切换 */
+		.proxyip-picker-scroll {
+			max-height: 336px;
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			scrollbar-width: thin;
+			scrollbar-color: #d1d5db transparent;
+		}
+
+		.proxyip-picker-scroll::-webkit-scrollbar {
+			width: 6px;
+		}
+
+		.proxyip-picker-scroll::-webkit-scrollbar-track {
+			background: transparent;
+		}
+
+		.proxyip-picker-scroll::-webkit-scrollbar-thumb {
+			background: #d1d5db;
+			border-radius: 99px;
+		}
+
+		/* 分组标签：弱化灰 + 数量徽标 */
+		.proxyip-picker-group-label {
+			display: flex;
+			align-items: center;
+			gap: 7px;
+			padding: 10px 12px 5px;
+			font-size: 11px;
+			font-weight: 700;
+			letter-spacing: .08em;
+			color: #9ca3af;
+		}
+
+		.proxyip-picker-group-label.accent {
+			color: #b45309;
+		}
+
+		.proxyip-picker-count {
+			font-size: 10px;
+			font-weight: 700;
+			letter-spacing: 0;
+			padding: 1px 7px;
+			border-radius: 999px;
+			background: rgba(17, 24, 39, .05);
+			color: #9ca3af;
+		}
+
+		/* 条目：两行排版（地区名 + 等宽字体域名） */
+		.proxyip-picker-item {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			width: 100%;
+			padding: 8px 10px;
+			border: 0;
+			border-radius: 10px;
+			background: transparent;
+			cursor: pointer;
+			text-align: left;
+			font-family: inherit;
+			transition: background .13s ease;
+		}
+
+		.proxyip-picker-item:hover {
+			background: #f3f4f6;
+		}
+
+		.proxyip-picker-item:focus-visible {
+			outline: 2px solid #14b8a6;
+			outline-offset: -2px;
+		}
+
+		/* 推荐条目：琥珀弱底常驻，不加胶囊徽章 */
+		.proxyip-picker-item.recommended {
+			background: rgba(20, 184, 166, .12);
+		}
+
+		.proxyip-picker-item.recommended:hover {
+			background: rgba(20, 184, 166, .12);
+			filter: brightness(1.06);
+		}
+
+		.proxyip-picker-flag {
+			font-size: 16px;
+			line-height: 1;
+			flex-shrink: 0;
+		}
+
+		.proxyip-picker-body {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+		}
+
+		.proxyip-picker-name {
+			display: flex;
+			align-items: center;
+			gap: 7px;
+			font-size: 13px;
+			font-weight: 600;
+			line-height: 1.35;
+			color: #1f2937;
+		}
+
+		.proxyip-picker-item.recommended .proxyip-picker-name {
+			color: #b45309;
+		}
+
+		.proxyip-picker-domain {
+			font-family: "SF Mono", "Cascadia Mono", Consolas, monospace;
+			font-size: 11.5px;
+			color: #6b7280;
+			letter-spacing: -.01em;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		/* 选中对勾：默认隐藏，is-selected 时显示 */
+		.proxyip-picker-check {
+			color: #b45309;
+			flex-shrink: 0;
+			visibility: hidden;
+		}
+
+		.proxyip-picker-item.is-selected .proxyip-picker-check {
+			visibility: visible;
+		}
+
+		/* ---------- 宽面板单行排版：输入框宽度 ≥ 420px 时由 JS 加 .proxyip-picker-wide ----------
+		   地区名靠左、域名 margin-left:auto 靠右、对勾与域名同排；
+		   窄面板（移动端/勾选自动获取挤压时）不加此 class，保持上方两行排版不变 */
+		#proxyIPPresetPanel.proxyip-picker-wide .proxyip-picker-item,
+		#echDNSPresetPanel.proxyip-picker-wide .proxyip-picker-item,
+		#echSNIPresetPanel.proxyip-picker-wide .proxyip-picker-item {
+			padding: 9px 12px;
+		}
+
+		/* pbody 由纵向列改为横向行：地区名 nowrap 靠左，域名靠右，垂直居成一行 */
+		#proxyIPPresetPanel.proxyip-picker-wide .proxyip-picker-body,
+		#echDNSPresetPanel.proxyip-picker-wide .proxyip-picker-body,
+		#echSNIPresetPanel.proxyip-picker-wide .proxyip-picker-body {
+			flex-direction: row;
+			align-items: center;
+		}
+
+		#proxyIPPresetPanel.proxyip-picker-wide .proxyip-picker-name,
+		#echDNSPresetPanel.proxyip-picker-wide .proxyip-picker-name,
+		#echSNIPresetPanel.proxyip-picker-wide .proxyip-picker-name {
+			white-space: nowrap;
+			flex-shrink: 0;
+		}
+
+		#proxyIPPresetPanel.proxyip-picker-wide .proxyip-picker-domain,
+		#echDNSPresetPanel.proxyip-picker-wide .proxyip-picker-domain,
+		#echSNIPresetPanel.proxyip-picker-wide .proxyip-picker-domain {
+			margin-left: auto;
+			min-width: 0;
+		}
+
+		/* 对勾与域名同排放最右：item 自身 gap 为 10px，减 4px 使对勾与域名间距为 6px */
+		#proxyIPPresetPanel.proxyip-picker-wide .proxyip-picker-check,
+		#echDNSPresetPanel.proxyip-picker-wide .proxyip-picker-check,
+		#echSNIPresetPanel.proxyip-picker-wide .proxyip-picker-check {
+			margin-left: -4px;
+		}
+
+		/* 面板底注：常驻提示，不随滚动区滚动 */
+		.proxyip-picker-foot {
+			margin: 6px -6px -6px;
+			padding: 9px 14px;
+			border-top: 1px solid #e5e7eb;
+			border-radius: 0 0 14px 14px;
+			font-size: 11px;
+			color: #9ca3af;
+		}
+
+		/* 选中反馈：输入框文字短暂染上琥珀色（JS 加/移除 .proxyip-picker-flash） */
+		.proxyip-input-box #proxyIP.proxyip-picker-flash {
+			color: #b45309 !important;
+		}
+
+		/* ---------- 夜间模式（html.dark-mode）覆盖 ---------- */
+		html.dark-mode #proxyIPSection .proxyip-picker-trigger,
+		html.dark-mode #echModule .proxyip-picker-trigger {
+			color: #6b7280;
+		}
+
+		html.dark-mode #proxyIPSection .proxyip-picker-trigger:hover,
+		html.dark-mode #echModule .proxyip-picker-trigger:hover {
+			color: #14b8a6;
+			background: rgba(20, 184, 166, .15);
+		}
+
+		html.dark-mode #proxyIPSection .proxyip-input-box.proxyip-picker-open .proxyip-picker-trigger,
+		html.dark-mode #echModule .ech-picker-box.proxyip-picker-open .proxyip-picker-trigger {
+			color: #14b8a6;
+			background: rgba(20, 184, 166, .15);
+		}
+
+		html.dark-mode .proxyip-input-box.proxyip-picker-open #proxyIP,
+		html.dark-mode .ech-picker-box.proxyip-picker-open > input[type="text"] {
+			box-shadow: 0 0 0 3px rgba(20, 184, 166, .15) !important;
+		}
+
+		html.dark-mode #proxyIPPresetPanel,
+		html.dark-mode #echDNSPresetPanel,
+		html.dark-mode #echSNIPresetPanel {
+			background: #212327;
+			border-color: #3a3d42;
+			box-shadow: 0 18px 44px rgba(0, 0, 0, .55);
+		}
+
+		html.dark-mode .proxyip-picker-scroll {
+			scrollbar-color: #46484d transparent;
+		}
+
+		html.dark-mode .proxyip-picker-scroll::-webkit-scrollbar-thumb {
+			background: #46484d;
+		}
+
+		html.dark-mode .proxyip-picker-group-label {
+			color: #7d838c;
+		}
+
+		html.dark-mode .proxyip-picker-group-label.accent {
+			color: #14b8a6;
+		}
+
+		html.dark-mode .proxyip-picker-count {
+			background: rgba(255, 255, 255, .07);
+			color: #7d838c;
+		}
+
+		html.dark-mode .proxyip-picker-item:hover {
+			background: #2e2e2e;
+		}
+
+		html.dark-mode .proxyip-picker-item.recommended,
+		html.dark-mode .proxyip-picker-item.recommended:hover {
+			background: rgba(20, 184, 166, .15);
+		}
+
+		html.dark-mode .proxyip-picker-name {
+			color: #e5e5e5;
+		}
+
+		html.dark-mode .proxyip-picker-item.recommended .proxyip-picker-name {
+			color: #14b8a6;
+		}
+
+		html.dark-mode .proxyip-picker-domain {
+			color: #a0a0a0;
+		}
+
+		html.dark-mode .proxyip-picker-check {
+			color: #14b8a6;
+		}
+
+		html.dark-mode .proxyip-picker-foot {
+			border-top-color: #3a3d42;
+			color: #7d838c;
+		}
+
+		html.dark-mode .proxyip-input-box #proxyIP.proxyip-picker-flash {
+			color: #14b8a6 !important;
+		}
+
+		/* ========== ECH 预设下拉：完全复用上方 .proxyip-picker-* 视觉 ==========
+		   两个 ECH form-group 是 display:grid（200px 1fr），.ech-picker-box 直接作网格项；
+		   右侧留给 44px 触发按钮的留白必须用 ID 提权——移动端媒体查询里的
+		   .module .form-group input 会覆盖普通类的 padding（PROXYIP 靠 #proxyIP 的 ID 压过去） */
+		.ech-picker-box {
+			position: relative;
+			display: flex;
+			flex: 1;
+			min-width: 0;
+		}
+
+		.ech-picker-box > input[type="text"] {
+			flex: 1;
+			min-width: 0;
+		}
+
+		#echDNSGroup .ech-picker-box > input[type="text"],
+		#echSNIGroup .ech-picker-box > input[type="text"] {
+			/* 右侧留给 44px 触发按钮 + 1px 分隔线 + 2px 边框内缩 */
+			padding-right: 48px;
+		}
+
+		/* 「自动获取」态：文本框只作展示，占位提示弱化成灰字 */
+		.ech-picker-box > input[type="text"].ech-auto-mode::placeholder {
+			color: #9ca3af;
+			opacity: 1;
+		}
+
+		html.dark-mode .ech-picker-box > input[type="text"].ech-auto-mode::placeholder {
+			color: var(--text-secondary, #9ca3af);
+		}
+
+		/* 选中反馈：输入框文字短暂染上琥珀色（JS 加/移除 .ech-picker-flash） */
+		.ech-picker-box > input[type="text"].ech-picker-flash {
+			color: #b45309 !important;
+		}
+
+		html.dark-mode .ech-picker-box > input[type="text"].ech-picker-flash {
+			color: #14b8a6 !important;
+		}
+
+		/* 说明行（如 SNI「自动获取」的用途说明）：不用等宽字体、正常字距、弱化灰 */
+		.proxyip-picker-domain.is-note {
+			font-family: inherit;
+			letter-spacing: 0;
+			color: #9ca3af;
+		}
+
+		html.dark-mode .proxyip-picker-domain.is-note {
+			color: #7d838c;
 		}
 
 		.grpc-ua-wrapper {
@@ -6055,20 +7284,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				margin-bottom: 10px;
 			}
 
-			.ech-tabs::-webkit-scrollbar {
-				height: 3px;
-			}
-
-			.ech-tab {
-				padding: 7px 12px;
-				font-size: 12px;
-			}
-
-			.ech-tab-content {
-				min-height: 80px;
-				max-height: calc(100vh - 220px);
-			}
-
 			/* 📋 获取节点链接 模块移动端优化 */
 			/* 使用新增的subscription-link-wrapper class来精确控制订阅链接的移动端布局 */
 
@@ -6112,20 +7327,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				width: 18px;
 				height: 18px;
 				padding: 4px;
-			}
-
-			.ech-tabs::-webkit-scrollbar {
-				height: 2px;
-			}
-
-			.ech-tab {
-				padding: 6px 10px;
-				font-size: 11px;
-			}
-
-			.ech-tab-content {
-				min-height: 60px;
-				max-height: calc(100vh - 240px);
 			}
 		}
 
@@ -6876,6 +8077,813 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		.btn-qrcode:active {
 			transform: translateY(0);
 			box-shadow: 0 2px 10px rgba(6, 182, 212, 0.4);
+		}
+
+		/* TG WEB 代理：一键导入（唤起本地 Telegram） */
+		.btn-tg-import {
+			background: linear-gradient(135deg, #2aabee 0, #229ed9 100%);
+			color: #fff;
+			box-shadow: 0 4px 15px rgba(42, 171, 238, 0.4);
+		}
+
+		.btn-tg-import:hover {
+			transform: translateY(-2px);
+			box-shadow: 0 6px 25px rgba(42, 171, 238, 0.5);
+		}
+
+		.btn-tg-import:active {
+			transform: translateY(0);
+			box-shadow: 0 2px 10px rgba(42, 171, 238, 0.4);
+		}
+
+		/* ===== 页脚 Telegram 图标彩蛋：长按 1s 唤起 TG WEB 代理面板 =====
+		   入口已从「📋 获取节点链接」面板迁移到这里，只有版本号达到
+		   TG_WEB_PROXY_MIN_VERSION 时才可触发，否则长按完全无反应 */
+		#tgEasterEggLink {
+			/* 长按期间不能让浏览器把手势解释成滚动/缩放，否则会直接 pointercancel */
+			touch-action: none;
+		}
+
+		/* 抖动开始之前刻意不给任何视觉反馈：没有进度环、没有按下缩放、没有描边变色。
+		   彩蛋是隐藏的，长按的第一秒必须和普通点击完全一样，否则太容易被试出来 */
+		.social-link.tg-egg-shaking,
+		.social-link.tg-egg-hot {
+			border-color: rgba(37, 99, 235, 0.75);
+			color: #2563eb;
+			box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16), 0 8px 22px rgba(37, 99, 235, 0.32);
+		}
+
+		.social-link.tg-egg-shaking {
+			animation: tgEggShake 0.42s linear infinite;
+		}
+
+		.social-link.tg-egg-hot {
+			animation-name: tgEggShakeHot;
+			animation-duration: 0.24s;
+		}
+
+		@keyframes tgEggShake {
+			0% {
+				transform: scale(0.98) translate3d(0, 0, 0) rotate(0deg);
+			}
+
+			20% {
+				transform: scale(0.98) translate3d(-1.4px, 0.6px, 0) rotate(-1.6deg);
+			}
+
+			40% {
+				transform: scale(0.98) translate3d(1.4px, -0.6px, 0) rotate(1.6deg);
+			}
+
+			60% {
+				transform: scale(0.98) translate3d(-1.1px, -0.5px, 0) rotate(-1.2deg);
+			}
+
+			80% {
+				transform: scale(0.98) translate3d(1.1px, 0.5px, 0) rotate(1.2deg);
+			}
+
+			100% {
+				transform: scale(0.98) translate3d(0, 0, 0) rotate(0deg);
+			}
+		}
+
+		@keyframes tgEggShakeHot {
+			0% {
+				transform: scale(0.99) translate3d(0, 0, 0) rotate(0deg);
+			}
+
+			25% {
+				transform: scale(0.99) translate3d(-2.6px, 1px, 0) rotate(-2.8deg);
+			}
+
+			50% {
+				transform: scale(0.99) translate3d(0, -1.6px, 0) rotate(0deg);
+			}
+
+			75% {
+				transform: scale(0.99) translate3d(2.6px, 1px, 0) rotate(2.8deg);
+			}
+
+			100% {
+				transform: scale(0.99) translate3d(0, 0, 0) rotate(0deg);
+			}
+		}
+
+		.social-link.tg-egg-glowing {
+			border-color: rgba(37, 99, 235, 0.85);
+			color: #2563eb;
+			/* 只叠静态光晕，绝不能写成 animation —— 抖动是 transform 动画，
+			   同一元素上再挂一个 animation 会把它顶掉，图标就停住了 */
+			box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.16), 0 10px 28px rgba(37, 99, 235, 0.42);
+		}
+
+		/* 爆开的 emoji：固定定位挂 body，避免被 .social-link 的 overflow 裁掉 */
+		.tg-egg-burst-emoji {
+			position: fixed;
+			left: 0;
+			top: 0;
+			pointer-events: none;
+			z-index: 9000000004;
+			line-height: 1;
+			opacity: 0;
+			will-change: transform, opacity;
+			animation: tgEggBurstEmoji var(--tg-egg-duration, 960ms) cubic-bezier(0.16, 0.84, 0.3, 1) forwards;
+		}
+
+		@keyframes tgEggBurstEmoji {
+			0% {
+				opacity: 0;
+				transform: translate(-50%, -50%) scale(0.4);
+			}
+
+			14% {
+				opacity: 1;
+				transform: translate(-50%, -50%) scale(1.12);
+			}
+
+			100% {
+				opacity: 0;
+				transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(0.72) rotate(var(--rot, 0deg));
+			}
+		}
+
+		/* 彩蛋粒子层级：本次彩蛋的所有粒子挂在 body.tg-egg-fx-layer 作用域下统一压到 1500，
+		   低于 .modal-overlay(2e9)，面板弹出后不会被仍在飞的余留粒子盖住；
+		   不去改 .uuid-* 原规则，避免把 UUID 火箭彩蛋的粒子一起降级 */
+		body.tg-egg-fx-layer .uuid-gift-fx,
+		body.tg-egg-fx-layer .uuid-firework-burst,
+		body.tg-egg-fx-layer .uuid-firework-ring,
+		body.tg-egg-fx-layer .uuid-firework-flash,
+		body.tg-egg-fx-layer .tg-egg-burst-emoji {
+			z-index: 1500;
+		}
+
+		/* ===== 喷泉 emoji 的宿主层：让粒子在图标「之下」 =====
+		   图标被关在 .page-wrapper(position:fixed; z-index:1) 这个堆叠上下文里，
+		   body 级粒子挂多低的 z-index 都压不到图标下面（低于 1 就会被整张卡片盖住），
+		   所以喷泉粒子必须挂进 .card-container 内部，并且 DOM 排在社交图标之前：
+		   粒子和图标同属「定位元素 z-index:0」这一档，同档内 DOM 在后的后绘制、
+		   也就是画在上面 —— 图标于是盖住了从它身位里飞出来的粒子，
+		   观感变成「图标背后在往外喷」，而不是「鼠标在喷射」。
+		   层与卡片同尺寸同原点，粒子直接用卡片局部坐标，不受页面滚动影响 */
+		.tg-egg-fountain-layer {
+			position: absolute;
+			left: 0;
+			top: 0;
+			width: 100%;
+			height: 100%;
+			z-index: 0;
+			overflow: visible;
+			pointer-events: none;
+		}
+
+		/* 宿主层自身就是一个堆叠上下文，层内粒子 z-index 再大也出不去；
+		   这里显式归零，避免 9e9 / 1500 两条全局层级规则在层内排序时让人误读。
+		   不影响 UUID 火箭彩蛋：那些粒子仍然直接挂在 body 上 */
+		body.tg-egg-fx-layer .tg-egg-fountain-layer .uuid-gift-fx,
+		.tg-egg-fountain-layer .uuid-gift-fx {
+			position: absolute;
+			z-index: 0;
+		}
+
+		/* 低性能模式有一条 html.low-performance-mode * { animation: none !important }，
+		   会把彩蛋的抖动与粒子一起灭掉 —— 手机上就会变成「长按没反应，然后突然弹出面板」。
+		   彩蛋是用户主动触发的、一次性 4 秒的效果，这里单独放行；闪白仍在 JS 里跳过，
+		   粒子数量也仍按低性能减半，只是不让它彻底静止 */
+		html.low-performance-mode .social-link.tg-egg-shaking {
+			animation: tgEggShake 0.42s linear infinite !important;
+		}
+
+		html.low-performance-mode .social-link.tg-egg-hot {
+			animation: tgEggShakeHot 0.24s linear infinite !important;
+		}
+
+		html.low-performance-mode body.tg-egg-fx-layer .uuid-gift-fx {
+			animation: uuidGiftFountain var(--gift-duration, 0.92s) cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+		}
+
+		html.low-performance-mode body.tg-egg-fx-layer .uuid-firework-particle {
+			animation: uuidFireworkParticle var(--particle-duration, 1000ms) cubic-bezier(0.16, 0.84, 0.3, 1) forwards !important;
+		}
+
+		html.low-performance-mode body.tg-egg-fx-layer .uuid-firework-ring {
+			animation: uuidFireworkRing 0.82s ease-out forwards !important;
+		}
+
+		html.low-performance-mode body.tg-egg-fx-layer .uuid-firework-flash {
+			animation: uuidFireworkFlash 0.56s ease-out forwards !important;
+		}
+
+		html.low-performance-mode body.tg-egg-fx-layer .tg-egg-burst-emoji {
+			animation: tgEggBurstEmoji var(--tg-egg-duration, 960ms) cubic-bezier(0.16, 0.84, 0.3, 1) forwards !important;
+		}
+
+		/* ===== 彩蛋面板（TG WEB 代理）===== */
+		#tgEasterEggModal .modal {
+			width: 560px;
+			max-width: calc(100vw - 24px);
+			padding: 0;
+			border-radius: 16px;
+			border: 1px solid #e2e6ee;
+			text-align: left;
+			overflow: hidden;
+			background: #fff;
+			box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22);
+		}
+
+		#tgEasterEggModal .tg-proxy-sheet {
+			position: relative;
+			display: block;
+			background: #fff;
+			color: #1f2937;
+			animation: tgProxySheetIn 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+		}
+
+		@keyframes tgProxySheetIn {
+			0% {
+				opacity: 0;
+				transform: translateY(14px) scale(0.965);
+			}
+
+			100% {
+				opacity: 1;
+				transform: translateY(0) scale(1);
+			}
+		}
+
+		#tgEasterEggModal .tg-proxy-sheet::before {
+			content: '';
+			position: absolute;
+			top: 0;
+			right: 0;
+			left: 0;
+			height: 2px;
+			z-index: 3;
+			background: linear-gradient(90deg, #14b8a6 0%, #2563eb 32%, #2aabee 100%);
+		}
+
+		#tgEasterEggModal .tg-proxy-head {
+			position: relative;
+			display: flex;
+			align-items: flex-start;
+			gap: 12px;
+			padding: 18px 18px 14px;
+			border-bottom: 1px solid #eef1f6;
+			background: linear-gradient(135deg, rgba(20, 184, 166, 0.10), rgba(42, 171, 238, 0.11) 72%);
+		}
+
+		#tgEasterEggModal .tg-proxy-chip {
+			flex: none;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: 44px;
+			height: 44px;
+			border-radius: 14px;
+			color: #fff;
+			background-color: #2aabee;
+			background-image: linear-gradient(135deg, #2aabee 0%, #1d93cf 100%);
+			box-shadow: 0 8px 18px rgba(42, 171, 238, 0.32);
+		}
+
+		#tgEasterEggModal .tg-proxy-chip svg {
+			width: 22px;
+			height: 22px;
+		}
+
+		#tgEasterEggModal .tg-proxy-head-text {
+			flex: 1 1 auto;
+			min-width: 0;
+		}
+
+		#tgEasterEggModal .tg-proxy-eyebrow {
+			margin: 0 0 3px;
+			font-size: 10px;
+			line-height: 1.2;
+			font-weight: 600;
+			letter-spacing: 0.14em;
+			text-transform: uppercase;
+			color: #2563eb;
+		}
+
+		#tgEasterEggModal .tg-proxy-title {
+			margin: 0;
+			font-size: 18px;
+			line-height: 1.3;
+			font-weight: 600;
+			color: #1f2937;
+		}
+
+		#tgEasterEggModal .tg-proxy-subtitle {
+			margin: 4px 0 0;
+			font-size: 12px;
+			line-height: 1.5;
+			color: #6b7280;
+		}
+
+		#tgEasterEggModal .tg-proxy-close {
+			flex: none;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: 28px;
+			height: 28px;
+			margin: 0 0 0 auto;
+			padding: 0;
+			border: 1px solid transparent;
+			border-radius: 8px;
+			background: transparent;
+			color: #6b7280;
+			font-size: 16px;
+			line-height: 1;
+			cursor: pointer;
+			transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+		}
+
+		#tgEasterEggModal .tg-proxy-close svg {
+			width: 16px;
+			height: 16px;
+		}
+
+		#tgEasterEggModal .tg-proxy-close:hover {
+			background: rgba(15, 23, 42, 0.06);
+			border-color: #e2e6ee;
+			color: #1f2937;
+		}
+
+		#tgEasterEggModal .tg-proxy-close:focus-visible,
+		#tgEasterEggModal .tg-proxy-field:focus-visible {
+			outline: 2px solid rgba(42, 171, 238, 0.6);
+			outline-offset: 2px;
+		}
+
+		#tgEasterEggModal .tg-proxy-body {
+			padding: 16px 18px 4px;
+		}
+
+		#tgEasterEggModal .tg-proxy-qrrow {
+			display: flex;
+			align-items: flex-start;
+			gap: 16px;
+			padding-bottom: 14px;
+		}
+
+		#tgEasterEggModal .tg-proxy-qrblock {
+			flex: none;
+			width: 168px;
+		}
+
+		#tgEasterEggModal .tg-proxy-qrtile {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: 168px;
+			height: 168px;
+			padding: 10px;
+			box-sizing: border-box;
+			border-radius: 14px;
+			/* 夜间也保持纯白，反色会直接拉低扫码识别率 */
+			background: #ffffff;
+			border: 1px solid #e2e6ee;
+			box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+		}
+
+		#tgEasterEggModal .tg-proxy-qr {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: 148px;
+			height: 148px;
+			overflow: hidden;
+		}
+
+		#tgEasterEggModal .tg-proxy-qr canvas,
+		#tgEasterEggModal .tg-proxy-qr img {
+			width: 148px !important;
+			height: 148px !important;
+			border-radius: 6px;
+		}
+
+		#tgEasterEggModal .tg-proxy-qrfallback {
+			margin: 0;
+			padding: 0 6px;
+			font-size: 11px;
+			line-height: 1.6;
+			color: #6b7280;
+			text-align: center;
+		}
+
+		#tgEasterEggModal .tg-proxy-qrcap {
+			margin: 8px 0 0;
+			font-size: 11px;
+			line-height: 1.4;
+			color: #6b7280;
+			text-align: center;
+		}
+
+		#tgEasterEggModal .tg-proxy-meta {
+			flex: 1 1 auto;
+			align-self: stretch;
+			display: flex;
+			flex-direction: column;
+			justify-content: center;
+			gap: 10px;
+			min-width: 0;
+		}
+
+		#tgEasterEggModal .tg-proxy-metaline {
+			display: flex;
+			flex-direction: column;
+			gap: 3px;
+			min-width: 0;
+		}
+
+		#tgEasterEggModal .tg-proxy-metalabel {
+			font-size: 10px;
+			font-weight: 600;
+			letter-spacing: 0.1em;
+			color: #6b7280;
+		}
+
+		#tgEasterEggModal .tg-proxy-metavalue {
+			font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+			font-size: 12px;
+			line-height: 1.5;
+			color: #1f2937;
+			word-break: break-all;
+		}
+
+		#tgEasterEggModal .tg-proxy-fields {
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+			padding: 4px 0 14px;
+		}
+
+		#tgEasterEggModal .tg-proxy-field {
+			border-radius: 12px;
+			cursor: pointer;
+			outline: none;
+		}
+
+		#tgEasterEggModal .tg-proxy-field-head {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			margin-bottom: 5px;
+		}
+
+		#tgEasterEggModal .tg-proxy-field-label {
+			font-size: 11px;
+			font-weight: 600;
+			color: #1f2937;
+		}
+
+		#tgEasterEggModal .tg-proxy-field-hint {
+			font-size: 10px;
+			color: #9aa3af;
+		}
+
+		#tgEasterEggModal .tg-proxy-field-inputwrap {
+			position: relative;
+			display: flex;
+			align-items: center;
+			height: 42px;
+			border-radius: 10px;
+			border: 1px solid #e5e7eb;
+			background: #f3f4f6;
+			overflow: hidden;
+			transition: border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+		}
+
+		#tgEasterEggModal .tg-proxy-input {
+			flex: 1 1 auto;
+			width: 100%;
+			min-width: 0;
+			height: 100%;
+			margin: 0;
+			padding: 0 8px 0 12px;
+			box-sizing: border-box;
+			border: 0;
+			background: transparent;
+			color: #1f2937;
+			font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+			font-size: 11px;
+			letter-spacing: -0.1px;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			cursor: pointer;
+		}
+
+		#tgEasterEggModal .tg-proxy-input:focus {
+			outline: none;
+		}
+
+		#tgEasterEggModal .tg-proxy-copy {
+			flex: none;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: 34px;
+			height: 100%;
+			border-left: 1px solid #e5e7eb;
+			background: rgba(255, 255, 255, 0.6);
+			color: #6b7280;
+			transition: color 0.22s ease, border-color 0.22s ease;
+		}
+
+		#tgEasterEggModal .tg-proxy-copy svg {
+			width: 15px;
+			height: 15px;
+		}
+
+		#tgEasterEggModal .tg-proxy-check-icon {
+			display: none;
+			color: #10b981;
+		}
+
+		#tgEasterEggModal .tg-proxy-field.is-copied .tg-proxy-copy-icon {
+			display: none;
+		}
+
+		#tgEasterEggModal .tg-proxy-field.is-copied .tg-proxy-check-icon {
+			display: block;
+		}
+
+		#tgEasterEggModal .tg-proxy-field.is-copied .tg-proxy-field-inputwrap {
+			border-color: #10b981;
+			background: rgba(16, 185, 129, 0.08);
+			box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.14);
+		}
+
+		#tgEasterEggModal .tg-proxy-field.is-copied .tg-proxy-copy {
+			border-left-color: rgba(16, 185, 129, 0.35);
+			color: #10b981;
+		}
+
+		#tgEasterEggModal .tg-proxy-field-progress {
+			position: absolute;
+			left: 0;
+			bottom: 0;
+			width: 0;
+			height: 2px;
+			background: #10b981;
+			opacity: 0;
+		}
+
+		#tgEasterEggModal .tg-proxy-field.is-copied .tg-proxy-field-progress {
+			opacity: 1;
+			animation: tgProxyCopyProgress 1.4s linear forwards;
+		}
+
+		@keyframes tgProxyCopyProgress {
+			0% {
+				width: 0;
+			}
+
+			100% {
+				width: 100%;
+			}
+		}
+
+		#tgEasterEggModal .tg-proxy-foot {
+			padding: 14px 18px 16px;
+			border-top: 1px solid #eef1f6;
+			background: #fbfcfd;
+		}
+
+		#tgEasterEggModal .tg-proxy-import {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 8px;
+			width: 100%;
+			height: 46px;
+			border: 0;
+			border-radius: 12px;
+			color: #fff;
+			font-size: 15px;
+			font-weight: 600;
+			cursor: pointer;
+			/* 纯色兜底，避免个别环境不支持渐变时按钮变透明 */
+			background-color: #2563eb;
+			background-image: linear-gradient(135deg, #14b8a6, #2563eb);
+			box-shadow: 0 8px 20px rgba(37, 99, 235, 0.32);
+			transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.22s ease, filter 0.22s ease;
+		}
+
+		#tgEasterEggModal .tg-proxy-import svg {
+			flex: none;
+			width: 17px;
+			height: 17px;
+		}
+
+		#tgEasterEggModal .tg-proxy-import:hover {
+			transform: translateY(-2px);
+			box-shadow: 0 12px 26px rgba(37, 99, 235, 0.42);
+			filter: saturate(1.08);
+		}
+
+		#tgEasterEggModal .tg-proxy-import:active {
+			transform: translateY(0);
+			box-shadow: 0 4px 12px rgba(37, 99, 235, 0.32);
+		}
+
+		/* 致谢行：比原脚注小半档、链接色深一档 + 极细下划线，可点但不与主按钮抢层级 */
+		#tgEasterEggModal .tg-proxy-credit {
+			margin: 7px 0 0;
+			font-size: 10.5px;
+			line-height: 1.55;
+			color: #6b7280;
+			text-align: center;
+		}
+
+		#tgEasterEggModal .tg-proxy-credit-link {
+			color: #4b5563;
+			font-weight: 500;
+			text-decoration: none;
+			border-bottom: 1px solid rgba(107, 114, 128, 0.3);
+			transition: color 0.2s ease, border-color 0.2s ease;
+		}
+
+		#tgEasterEggModal .tg-proxy-credit-link:hover {
+			color: #1d93cf;
+			border-bottom-color: rgba(42, 171, 238, 0.55);
+		}
+
+		#tgEasterEggModal .tg-proxy-credit-link:focus-visible {
+			outline: 2px solid rgba(42, 171, 238, 0.6);
+			outline-offset: 2px;
+			border-radius: 3px;
+		}
+
+		html.dark-mode #tgEasterEggModal {
+			background: rgba(0, 0, 0, 0.70);
+			-webkit-backdrop-filter: blur(8px);
+			backdrop-filter: blur(8px);
+		}
+
+		html.dark-mode #tgEasterEggModal .modal {
+			background: var(--bg-secondary);
+			border-color: #333;
+			box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+		}
+
+		html.dark-mode #tgEasterEggModal .tg-proxy-sheet {
+			background: var(--bg-secondary);
+			color: #e5e5e5;
+		}
+
+		html.dark-mode #tgEasterEggModal .tg-proxy-head {
+			border-bottom-color: #333;
+			background: linear-gradient(135deg, rgba(20, 184, 166, 0.14), rgba(42, 171, 238, 0.16) 72%);
+		}
+
+		html.dark-mode #tgEasterEggModal .tg-proxy-title,
+		html.dark-mode #tgEasterEggModal .tg-proxy-metavalue,
+		html.dark-mode #tgEasterEggModal .tg-proxy-field-label,
+		html.dark-mode #tgEasterEggModal .tg-proxy-input {
+			color: #e5e5e5;
+		}
+
+		html.dark-mode #tgEasterEggModal .tg-proxy-subtitle,
+		html.dark-mode #tgEasterEggModal .tg-proxy-qrcap,
+		html.dark-mode #tgEasterEggModal .tg-proxy-qrfallback,
+		html.dark-mode #tgEasterEggModal .tg-proxy-metalabel,
+		html.dark-mode #tgEasterEggModal .tg-proxy-credit,
+		html.dark-mode #tgEasterEggModal .tg-proxy-field-hint,
+		html.dark-mode #tgEasterEggModal .tg-proxy-close {
+			color: #a0a0a0;
+		}
+
+		html.dark-mode #tgEasterEggModal .tg-proxy-credit-link {
+			color: #c9cfd8;
+			border-bottom-color: rgba(201, 207, 216, 0.28);
+		}
+
+		html.dark-mode #tgEasterEggModal .tg-proxy-credit-link:hover {
+			color: #4fb3e8;
+			border-bottom-color: rgba(79, 179, 232, 0.6);
+		}
+
+		html.dark-mode #tgEasterEggModal .tg-proxy-field-inputwrap {
+			border-color: #444;
+			background: #2a2a2a;
+		}
+
+		html.dark-mode #tgEasterEggModal .tg-proxy-copy {
+			border-left-color: #444;
+			background: rgba(255, 255, 255, 0.04);
+			color: #a0a0a0;
+		}
+
+		html.dark-mode #tgEasterEggModal .tg-proxy-close:hover {
+			border-color: #444;
+			background: rgba(255, 255, 255, 0.08);
+			color: #e5e5e5;
+		}
+
+		html.dark-mode #tgEasterEggModal .tg-proxy-foot {
+			border-top-color: #333;
+			background: rgba(255, 255, 255, 0.02);
+		}
+
+		html.dark-mode #tgEasterEggModal .tg-proxy-qrtile {
+			border-color: #333;
+			background: #ffffff;
+			box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+		}
+
+		@media (max-width: 560px) {
+			#tgEasterEggModal .modal {
+				width: calc(100vw - 24px);
+				max-width: calc(100vw - 24px);
+				max-height: 92vh;
+			}
+
+			#tgEasterEggModal .tg-proxy-head {
+				padding: 14px 14px 12px;
+			}
+
+			#tgEasterEggModal .tg-proxy-body {
+				max-height: 70vh;
+				overflow: auto;
+				padding: 14px 14px 4px;
+			}
+
+			#tgEasterEggModal .tg-proxy-qrrow {
+				flex-direction: column;
+				align-items: center;
+				gap: 12px;
+			}
+
+			#tgEasterEggModal .tg-proxy-qrblock {
+				width: 132px;
+				margin: 0 auto;
+			}
+
+			#tgEasterEggModal .tg-proxy-qrtile {
+				width: 132px;
+				height: 132px;
+				padding: 8px;
+			}
+
+			#tgEasterEggModal .tg-proxy-qr {
+				width: 116px;
+				height: 116px;
+			}
+
+			#tgEasterEggModal .tg-proxy-qr canvas,
+			#tgEasterEggModal .tg-proxy-qr img {
+				width: 116px !important;
+				height: 116px !important;
+			}
+
+			#tgEasterEggModal .tg-proxy-meta {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 8px 12px;
+				width: 100%;
+			}
+
+			#tgEasterEggModal .tg-proxy-foot {
+				padding: 12px 14px 14px;
+			}
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.social-link.tg-egg-shaking,
+			.social-link.tg-egg-hot,
+			.tg-egg-burst-emoji {
+				animation: none;
+			}
+
+			#tgEasterEggModal .tg-proxy-sheet {
+				animation: none;
+			}
+		}
+
+		/* 订阅链接模块：操作按钮统一宽高
+		   「📱二维码」带 emoji 会比「一键导入」宽一截，行与行之间就参差不齐，
+		   这里用 min-width + 固定高度把同模块内所有按钮拉到同一尺寸；
+		   移动端（max-width:768px）规则只覆盖 flex/display/margin，不会与这里冲突 */
+		.subscription-link-wrapper .btn-container {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			flex: none;
+		}
+
+		.subscription-link-wrapper .btn-container .btn {
+			min-width: 112px;
+			height: 41px;
+			padding: 0 16px;
+			line-height: 41px;
+			text-align: center;
+			white-space: nowrap;
 		}
 
 		.btn-api-optimize {
@@ -7874,10 +9882,20 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		}
 
 		.ech-help-modal {
-			max-width: 1200px;
-			width: 90vw;
-			max-height: 100vh;
+			/* 宽度/高度由 echdlg 设计稿接管：左右各留 16px、上下各留 20px */
+			width: min(1000px, calc(100vw - 32px));
+			max-width: none;
+			max-height: calc(100vh - 40px);
 			overflow-y: auto;
+		}
+
+		/* 高权重兜底：@media(max-width:768px)/(max-width:480px) 里的通用
+		   .modal{max-width:calc(100vw - 24px/12px)} 与 .modal{width:...}
+		   因同权重且更靠后会压掉 .echdlg 的宽度（390 下左右仅剩 6px）。
+		   这里用 ID 权重固定为「左右各留 16px」，768 / 390 均生效。 */
+		#echHelpModal .echdlg {
+			width: min(1000px, calc(100vw - 32px));
+			max-width: none;
 		}
 
 		#authTokenHelpModal .auth-help-modal {
@@ -7889,9 +9907,621 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			padding: 24px;
 		}
 
+		/* ==================== 自定义优选 · 填写说明（重设计） ==================== */
+		/* 作用域全部挂在 #authTokenHelpModal[data-mode="customIPs"] 下，类名统一 cip- 前缀，
+		   不影响 TOKEN / UUID 两个模式的既有样式。 */
+		#authTokenHelpModal[data-mode="customIPs"] {
+			--cip-surface: #f8fafc;
+			--cip-surface-2: #ffffff;
+			--cip-line: #e2e8f0;
+			--cip-line-strong: #cbd5e1;
+			--cip-ink: #0f172a;
+			--cip-ink-2: #334155;
+			--cip-ink-3: #64748b;
+			--cip-accent: #2563eb;
+			--cip-accent-soft: rgba(37, 99, 235, 0.08);
+			--cip-code-bg: #f8fafc;
+			--cip-code-ink: #1e293b;
+			--cip-tok-host: #1558c9;
+			--cip-tok-port: #2563eb;
+			--cip-tok-note: #b45309;
+			--cip-ok: #067647;
+		}
+
+		html.dark-mode #authTokenHelpModal[data-mode="customIPs"] {
+			--cip-surface: #1c1f26;
+			--cip-surface-2: #1c1f26;
+			--cip-line: #2c3038;
+			--cip-line-strong: #3b414b;
+			--cip-ink: #edeef0;
+			--cip-ink-2: #c3c7ce;
+			--cip-ink-3: #8d939d;
+			--cip-accent: #60a5fa;
+			--cip-accent-soft: rgba(96, 165, 250, 0.12);
+			--cip-code-bg: #101216;
+			--cip-code-ink: #d7dae0;
+			--cip-tok-host: #7db4ff;
+			--cip-tok-port: #c4b5fd;
+			--cip-tok-note: #fdba74;
+			--cip-ok: #4ade80;
+		}
+
+		/* 弹窗容器：头/体/尾三段，仅中间滚动 */
 		#authTokenHelpModal[data-mode="customIPs"] .auth-help-modal {
+			display: flex !important;
+			flex-direction: column;
+			width: min(calc(100vw - 24px), 1120px);
 			max-width: calc(100vw - 24px);
-			width: min(calc(100vw - 24px), 1280px);
+			max-height: min(88vh, 860px);
+			overflow: hidden;
+			padding: 24px;
+		}
+
+		#authTokenHelpModal[data-mode="customIPs"] .api-docs {
+			display: contents;
+		}
+
+		#authTokenHelpModal[data-mode="customIPs"] .auth-help-title {
+			margin-bottom: 6px;
+		}
+
+		/* 内容分区：弹性列布局（display:flex 由 showAuthTokenHelpModal 以内联样式写入），
+		   把受限高度传导给 .cip-body，否则分区 min-height:auto 永不收缩，
+		   移动端抽屉超出 92vh 的下半部分会被 overflow:hidden 直接裁掉（无法滚动查看） */
+		#authTokenHelpModal[data-mode="customIPs"] #authTokenCustomIPsSection {
+			flex-direction: column;
+			flex: 1 1 auto;
+			min-height: 0;
+		}
+
+		.cip-sub {
+			flex: none;
+			margin: 0 0 16px;
+			font-size: 12.5px;
+			line-height: 1.65;
+			color: var(--cip-ink-3);
+		}
+
+		.cip-sub b {
+			color: var(--cip-ink-2);
+			font-weight: 600;
+		}
+
+		/* 分段控件：仅窄屏出现 */
+		.cip-seg {
+			display: none;
+		}
+
+		.cip-body {
+			display: grid;
+			grid-template-columns: 336px minmax(0, 1fr);
+			gap: 22px;
+			flex: 1 1 auto;
+			min-height: 0;
+			overflow-y: auto;
+			overscroll-behavior: contain;
+		}
+
+		.cip-col-left,
+		.cip-col-right {
+			display: flex;
+			flex-direction: column;
+			gap: 12px;
+			min-width: 0;
+		}
+
+		.cip-panel {
+			background: var(--cip-surface);
+			border: 1px solid var(--cip-line);
+			border-radius: 13px;
+			padding: 12px 14px;
+		}
+
+		.cip-panel-t {
+			margin: 0 0 4px;
+			font-size: 12px;
+			font-weight: 700;
+			letter-spacing: 0.06em;
+			color: var(--cip-ink-3);
+		}
+
+		.cip-rule {
+			display: grid;
+			grid-template-columns: 19px minmax(0, 1fr);
+			gap: 10px;
+			padding: 7px 0;
+			border-bottom: 1px dashed var(--cip-line);
+		}
+
+		.cip-rule:last-child {
+			border-bottom: 0;
+			padding-bottom: 0;
+		}
+
+		.cip-rule:first-of-type {
+			padding-top: 6px;
+		}
+
+		.cip-rule-n {
+			width: 19px;
+			height: 19px;
+			border-radius: 6px;
+			display: grid;
+			place-items: center;
+			font-size: 10.5px;
+			font-weight: 700;
+			background: var(--cip-accent-soft);
+			color: var(--cip-accent);
+			margin-top: 1px;
+		}
+
+		.cip-rule-b {
+			font-size: 12.5px;
+			font-weight: 650;
+			line-height: 1.45;
+			color: var(--cip-ink);
+		}
+
+		.cip-rule-b code {
+			font-family: Monaco, Consolas, "Courier New", monospace;
+			font-size: 11.5px;
+			padding: 1px 4px;
+			border-radius: 4px;
+			background: var(--cip-accent-soft);
+			color: var(--cip-tok-host);
+		}
+
+		.cip-rule-d {
+			font-size: 11.5px;
+			line-height: 1.55;
+			color: var(--cip-ink-3);
+			margin-top: 2px;
+		}
+
+		.cip-syn {
+			display: flex;
+			align-items: flex-end;
+			gap: 2px;
+			font-family: Monaco, Consolas, "Courier New", monospace;
+			font-size: 12.5px;
+			font-weight: 600;
+			padding: 4px 0 2px;
+			flex-wrap: wrap;
+		}
+
+		.cip-syn span {
+			padding: 2px 4px;
+			border-radius: 5px;
+		}
+
+		.cip-syn .cip-s-host {
+			color: var(--cip-tok-host);
+			background: rgba(21, 88, 201, 0.1);
+		}
+
+		.cip-syn .cip-s-port {
+			color: var(--cip-tok-port);
+			background: rgba(124, 58, 237, 0.1);
+			border-bottom: 1.5px dashed currentColor;
+		}
+
+		.cip-syn .cip-s-note {
+			color: var(--cip-tok-note);
+			background: rgba(180, 83, 9, 0.1);
+			border-bottom: 1.5px dashed currentColor;
+		}
+
+		.cip-syn .cip-s-sep {
+			color: var(--cip-ink-3);
+			padding: 0;
+		}
+
+		.cip-syn-cap {
+			font-size: 10.5px;
+			font-weight: 600;
+			color: var(--cip-ink-3);
+			margin-top: 8px;
+			display: flex;
+			gap: 10px;
+			flex-wrap: wrap;
+		}
+
+		.cip-syn-cap i {
+			width: 7px;
+			height: 7px;
+			border-radius: 2px;
+			display: inline-block;
+			margin-right: 4px;
+			transform: translateY(-1px);
+		}
+
+		.cip-legend {
+			display: grid;
+			gap: 6px;
+			margin-top: 10px;
+		}
+
+		.cip-lg {
+			display: grid;
+			grid-template-columns: 9px 74px minmax(0, 1fr);
+			align-items: center;
+			gap: 8px;
+			font-size: 11.5px;
+			line-height: 1.4;
+		}
+
+		.cip-lg i {
+			width: 9px;
+			height: 9px;
+			border-radius: 3px;
+		}
+
+		.cip-lg b {
+			font-weight: 650;
+			color: var(--cip-ink-2);
+		}
+
+		.cip-lg span {
+			color: var(--cip-ink-3);
+		}
+
+		.cip-grp-head {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			margin-bottom: 8px;
+			min-width: 0;
+		}
+
+		.cip-grp-head::before {
+			content: "";
+			width: 3px;
+			height: 13px;
+			border-radius: 2px;
+			background: var(--cip-accent);
+			flex: none;
+		}
+
+		.cip-grp-t {
+			font-size: 12.5px;
+			font-weight: 700;
+			color: var(--cip-ink);
+			white-space: nowrap;
+		}
+
+		.cip-grp-n {
+			font-size: 10px;
+			font-weight: 700;
+			padding: 1px 6px;
+			border-radius: 999px;
+			background: var(--cip-accent-soft);
+			color: var(--cip-accent);
+			flex: none;
+		}
+
+		.cip-grp-d {
+			font-size: 11px;
+			color: var(--cip-ink-3);
+			margin-left: auto;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.cip-rows {
+			display: grid;
+			gap: 6px;
+		}
+
+		.cip-row {
+			display: grid;
+			grid-template-columns: 66px minmax(0, 1fr) auto;
+			align-items: center;
+			gap: 9px;
+			padding: 5px 6px 5px 7px;
+			border: 1px solid var(--cip-line);
+			border-radius: 9px;
+			background: var(--cip-code-bg);
+			transition: border-color 0.15s ease, background 0.15s ease;
+		}
+
+		.cip-row:hover {
+			border-color: var(--cip-line-strong);
+		}
+
+		.cip-row:focus-within {
+			border-color: var(--cip-accent);
+			box-shadow: 0 0 0 3px var(--cip-accent-soft);
+		}
+
+		.cip-chip {
+			font-size: 10px;
+			font-weight: 700;
+			letter-spacing: 0.02em;
+			text-align: center;
+			padding: 3px 4px;
+			border-radius: 5px;
+			background: rgba(100, 116, 139, 0.12);
+			color: var(--cip-ink-2);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.cip-chip.is-host {
+			background: rgba(21, 88, 201, 0.14);
+			color: var(--cip-tok-host);
+		}
+
+		.cip-chip.is-port {
+			background: rgba(124, 58, 237, 0.14);
+			color: var(--cip-tok-port);
+		}
+
+		.cip-code-wrap {
+			min-width: 0;
+			overflow: hidden;
+		}
+
+		/* 单行显示：不换行、不产生横向滚动，超出只在地址段省略 */
+		.cip-code {
+			display: flex;
+			align-items: baseline;
+			font-family: Monaco, Consolas, "Courier New", monospace;
+			font-size: 12.5px;
+			line-height: 1.6;
+			color: var(--cip-code-ink);
+			white-space: nowrap;
+			overflow: hidden;
+			background: transparent;
+			padding: 0;
+			margin: 0;
+			border: 0;
+		}
+
+		.cip-code .cip-addr {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: pre;
+		}
+
+		.cip-code .cip-t-n {
+			flex: none;
+			margin-left: 3px;
+			color: var(--cip-tok-note);
+		}
+
+		.cip-code .cip-t-h {
+			color: var(--cip-tok-host);
+		}
+
+		.cip-code .cip-t-p {
+			color: var(--cip-tok-port);
+		}
+
+		.cip-copy {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			height: 26px;
+			min-width: 54px;
+			padding: 0 8px;
+			border: 1px solid var(--cip-line);
+			border-radius: 7px;
+			background: var(--cip-surface-2);
+			color: var(--cip-ink-3);
+			font-family: inherit;
+			font-size: 11px;
+			font-weight: 650;
+			cursor: pointer;
+			transition: all 0.15s ease;
+			flex: none;
+		}
+
+		.cip-copy:hover {
+			color: var(--cip-accent);
+			border-color: var(--cip-accent);
+			background: var(--cip-accent-soft);
+		}
+
+		.cip-copy:focus-visible {
+			outline: 2px solid var(--cip-accent);
+			outline-offset: 2px;
+		}
+
+		.cip-copy.is-done {
+			color: var(--cip-ok);
+			border-color: rgba(6, 118, 71, 0.45);
+			background: rgba(6, 118, 71, 0.1);
+		}
+
+		.cip-row.is-copied {
+			border-color: rgba(6, 118, 71, 0.5);
+			background: rgba(6, 118, 71, 0.06);
+		}
+
+		.cip-foot-hint {
+			flex: none;
+			margin: 12px 0 0;
+			font-size: 11.5px;
+			line-height: 1.5;
+			color: var(--cip-ink-3);
+		}
+
+		.cip-foot-hint b {
+			color: var(--cip-ink-2);
+			font-weight: 650;
+		}
+
+		/* 复用弹窗原有的关闭按钮，仅在本模式下换成设计稿的主按钮形态 */
+		#authTokenHelpModal[data-mode="customIPs"] .btn-close-modal {
+			margin-top: 14px;
+			align-self: flex-end;
+			height: 34px;
+			padding: 0 20px;
+			border: 0;
+			border-radius: 9px;
+			background: #2563eb;
+			color: #fff;
+			font-size: 12.5px;
+			font-weight: 650;
+			box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
+			transition: all 0.15s ease;
+		}
+
+		#authTokenHelpModal[data-mode="customIPs"] .btn-close-modal:hover {
+			background: #1d4ed8;
+			transform: translateY(-1px);
+		}
+
+		/* 641–900：单栏堆叠 */
+		@media (max-width: 900px) {
+			.cip-body {
+				grid-template-columns: minmax(0, 1fr);
+				gap: 16px;
+			}
+
+			.cip-grp-d {
+				display: none;
+			}
+		}
+
+		/* ≤640：底部抽屉 + 分段切换 */
+		@media (max-width: 640px) {
+			#authTokenHelpModal[data-mode="customIPs"] .auth-help-modal {
+				position: fixed;
+				left: 0;
+				right: 0;
+				bottom: 0;
+				width: 100%;
+				max-width: none;
+				/* 固定高度：两个分段（示例/填写规则）内容高度不同，
+				   若按内容自适应会导致抽屉高度与关闭按钮位置不一致（切换时跳动） */
+				height: 92vh;
+				padding: 14px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+				border-radius: 18px 18px 0 0;
+				border-bottom: 0;
+			}
+
+			#authTokenHelpModal[data-mode="customIPs"] .auth-help-title {
+				font-size: 15.5px;
+				margin-bottom: 4px;
+			}
+
+			#authTokenHelpModal[data-mode="customIPs"] .modal-close {
+				top: 10px;
+				right: 10px;
+			}
+
+			.cip-sub {
+				margin-bottom: 10px;
+				font-size: 12px;
+				line-height: 1.55;
+				display: -webkit-box;
+				-webkit-line-clamp: 2;
+				-webkit-box-orient: vertical;
+				overflow: hidden;
+			}
+
+			.cip-seg {
+				display: flex;
+				gap: 3px;
+				margin: 0 0 12px;
+				padding: 3px;
+				background: var(--cip-surface);
+				border: 1px solid var(--cip-line);
+				border-radius: 11px;
+				flex: none;
+			}
+
+			.cip-seg-btn {
+				flex: 1;
+				height: 34px;
+				border: 0;
+				border-radius: 8px;
+				background: transparent;
+				color: var(--cip-ink-3);
+				font-family: inherit;
+				font-size: 12.5px;
+				font-weight: 650;
+				cursor: pointer;
+				transition: background 0.18s ease, color 0.18s ease;
+			}
+
+			.cip-seg-btn.is-on {
+				background: #fff;
+				color: var(--cip-ink);
+				box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14), 0 0 0 1px var(--cip-line);
+			}
+
+			html.dark-mode .cip-seg-btn.is-on {
+				background: #2a2e36;
+			}
+
+			/* 分段只切内容，不做整页滚动 */
+			#authTokenCustomIPsSection[data-cip-tab="examples"] .cip-col-left,
+			#authTokenCustomIPsSection[data-cip-tab="rules"] .cip-col-right {
+				display: none;
+			}
+
+			.cip-body {
+				display: block;
+				padding: 0;
+			}
+
+			.cip-grp-head {
+				position: sticky;
+				top: 0;
+				z-index: 3;
+				padding: 6px 0;
+				background: var(--bg-secondary);
+			}
+
+			.cip-row {
+				grid-template-columns: minmax(0, 1fr) auto;
+				grid-template-areas: "chip copy" "code code";
+				row-gap: 7px;
+				padding: 9px 9px 10px;
+				border-radius: 11px;
+				cursor: pointer;
+			}
+
+			.cip-chip {
+				grid-area: chip;
+				justify-self: start;
+				padding: 3px 7px;
+			}
+
+			.cip-copy {
+				grid-area: copy;
+				height: 28px;
+				min-width: 56px;
+			}
+
+			.cip-code-wrap {
+				grid-area: code;
+			}
+
+			.cip-code {
+				font-size: 12px;
+				line-height: 1.55;
+			}
+
+			.cip-foot-hint {
+				width: 100%;
+				margin: 10px 0 8px;
+				font-size: 11px;
+			}
+
+			#authTokenHelpModal[data-mode="customIPs"] .btn-close-modal {
+				flex: none;
+				width: 100%;
+				height: 46px;
+				margin-top: 0;
+				border-radius: 12px;
+				font-size: 14.5px;
+			}
 		}
 
 		.auth-help-title {
@@ -8568,17 +11198,14 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		}
 
 		html.dark-mode .inline-hint-btn {
-			background: #334155;
-			border-color: #475569;
-			color: #94a3b8;
-			box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+			border-color: rgba(37, 99, 235, 0.5);
+			background: rgba(37, 99, 235, 0.15);
+			color: #fb923c;
 		}
 
 		html.dark-mode .inline-hint-btn:hover {
-			background: #475569;
-			color: #cbd5e1;
-			border-color: #64748b;
-			box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+			color: #fff;
+			box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
 		}
 
 		html.dark-mode .api-optimize-modal {
@@ -8720,6 +11347,12 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			display: none;
 		}
 
+		/* TG WEB 代理：.module .form-group 的 display:grid 优先级高于 .hidden-section，
+		   版本号不满足时必须用更高优先级的独立类才能真正隐藏 */
+		.module .form-group.tg-web-proxy-hidden {
+			display: none !important;
+		}
+
 		/* 简单模式 - 隐藏高级模块 */
 		.advanced-module {
 			transition: opacity 0.4s ease-in-out, max-height 0.5s ease-in-out, transform 0.4s ease-in-out, margin 0.5s ease-in-out, padding 0.5s ease-in-out, border-width 0.5s ease-in-out;
@@ -8748,14 +11381,459 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			display: none;
 		}
 
-		/* QRCode 容器 */
-		.qrcode-container {
-			margin: 30px 0;
+		/* ===== 二维码弹窗（扫码导入卡片） ===== */
+		#qrcodeModal .qr-modal {
+			/* 浅色令牌 */
+			--qr-surface: #ffffff;
+			--qr-stage: #f1f7f9;
+			--qr-stage-line: #e2edf1;
+			--qr-t1: #0f172a;
+			--qr-t2: #64748b;
+			--qr-t3: #94a3b8;
+			--qr-line: #e9edf3;
+			--qr-accent: #06b6d4;
+			--qr-accent-ink: #0e7490;
+			--qr-accent-soft: rgba(6, 182, 212, 0.10);
+			--qr-accent-line: rgba(6, 182, 212, 0.22);
+			--qr-ghost-t: #334155;
+			--qr-ghost-bd: #dfe4eb;
+			--qr-ghost-hover: #f2f5f9;
+			--qr-card-shadow: 0 0 0 1px rgba(15, 23, 42, 0.035), 0 2px 4px rgba(15, 23, 42, 0.05), 0 10px 28px rgba(15, 23, 42, 0.08);
+			--qr-x-hover: rgba(15, 23, 42, 0.055);
+			--qr-warn: #b45309;
+			--qr-warn-soft: rgba(245, 158, 11, 0.12);
+			--qr-warn-line: rgba(245, 158, 11, 0.30);
+			max-width: 440px;
+			width: 100%;
+			min-width: 0;
+			padding: 0;
+			box-sizing: border-box;
+			border-radius: 20px;
+			background: var(--qr-surface);
+			text-align: left;
+			/* 横屏手机（如 812×375）会被 640 断点判为桌面布局，
+			   这里兜底：视口矮时内部滚动，不让弹窗上下溢出到不可达 */
+			max-height: calc(100vh - 24px);
+			max-height: calc(100dvh - 24px);
+			overflow-x: hidden;
+			overflow-y: auto;
+		}
+
+		html.dark-mode #qrcodeModal .qr-modal {
+			--qr-surface: #171512;
+			--qr-stage: #0c1113;
+			--qr-stage-line: #1b2529;
+			--qr-t1: #efece7;
+			--qr-t2: #9c968d;
+			--qr-t3: #8a857d;
+			--qr-line: #282521;
+			--qr-accent: #22d3ee;
+			--qr-accent-ink: #67e8f9;
+			--qr-accent-soft: rgba(34, 211, 238, 0.12);
+			--qr-accent-line: rgba(34, 211, 238, 0.24);
+			--qr-ghost-t: #d6d1c9;
+			--qr-ghost-bd: #332f29;
+			--qr-ghost-hover: #211e1a;
+			--qr-card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 10px 28px rgba(0, 0, 0, 0.55);
+			--qr-x-hover: rgba(255, 255, 255, 0.07);
+			--qr-warn: #fbbf24;
+			--qr-warn-soft: rgba(251, 191, 36, 0.13);
+			--qr-warn-line: rgba(251, 191, 36, 0.30);
+			border: 1px solid rgba(255, 255, 255, 0.055);
+		}
+
+		#qrcodeModal [hidden] {
+			display: none !important;
+		}
+
+		/* 头部 */
+		#qrcodeModal .qr-modal-hd {
 			display: flex;
-			justify-content: center;
+			align-items: flex-start;
+			gap: 12px;
+			padding: 20px 20px 16px;
+		}
+
+		#qrcodeModal .qr-modal-icon {
+			flex: 0 0 auto;
+			width: 36px;
+			height: 36px;
+			border-radius: 11px;
+			display: flex;
 			align-items: center;
-			min-height: 350px;
-			background: #808080;
+			justify-content: center;
+			background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
+			box-shadow: 0 4px 12px rgba(6, 182, 212, 0.28);
+			color: #fff;
+			transition: background 0.2s ease, box-shadow 0.2s ease;
+		}
+
+		#qrcodeModal .qr-modal-icon svg {
+			width: 19px;
+			height: 19px;
+			display: block;
+		}
+
+		/* 错误态：图标砖由青转琥珀，语义不靠新增布局分支 */
+		#qrcodeModal .qr-modal.is-error .qr-modal-icon {
+			background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+			box-shadow: 0 4px 12px rgba(245, 158, 11, 0.28);
+		}
+
+		#qrcodeModal .qr-modal-titles {
+			flex: 1;
+			min-width: 0;
+			padding-top: 1px;
+		}
+
+		#qrcodeModal .qr-modal-title {
+			margin: 0;
+			font-size: 16.5px;
+			font-weight: 650;
+			letter-spacing: -0.005em;
+			line-height: 1.3;
+			color: var(--qr-t1);
+		}
+
+		#qrcodeModal .qr-modal-sub {
+			margin: 3px 0 0;
+			font-size: 12.5px;
+			font-weight: 500;
+			line-height: 1.4;
+			color: var(--qr-t2);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		#qrcodeModal .qr-modal-close {
+			flex: 0 0 auto;
+			width: 32px;
+			height: 32px;
+			margin: -4px -4px 0 0;
+			padding: 0;
+			border: 0;
+			background: transparent;
+			border-radius: 9px;
+			color: var(--qr-t3);
+			cursor: pointer;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			transition: background 0.16s ease, color 0.16s ease;
+		}
+
+		#qrcodeModal .qr-modal-close:hover {
+			background: var(--qr-x-hover);
+			color: var(--qr-t1);
+		}
+
+		#qrcodeModal .qr-modal-close:focus-visible {
+			outline: 2px solid var(--qr-accent);
+			outline-offset: 2px;
+		}
+
+		#qrcodeModal .qr-modal-close svg {
+			width: 15px;
+			height: 15px;
+			display: block;
+		}
+
+		#qrcodeModal .qr-modal-divider {
+			height: 1px;
+			background: var(--qr-line);
+		}
+
+		/* 主体 */
+		#qrcodeModal .qr-modal-body {
+			padding: 22px 20px 20px;
+		}
+
+		#qrcodeModal .qr-stage {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			min-width: 0;
+			padding: 14px;
+			box-sizing: border-box;
+			border-radius: 18px;
+			background: var(--qr-stage);
+			border: 1px solid var(--qr-stage-line);
+		}
+
+		/* 错误态：舞台改为虚线占位框，和「有码」形态区分开 */
+		#qrcodeModal .qr-stage.is-empty {
+			padding: 0;
+			border-style: dashed;
+			border-color: var(--qr-warn-line);
+			background: transparent;
+		}
+
+		/* 二维码永远白底（扫描鲁棒性 > 主题一致性），深浅主题共用。
+		   width 用 min() 而不是固定值：窄屏能跟着容器收，避免 flex 撑破弹窗 */
+		#qrcodeModal .qr-card {
+			flex: 0 1 auto;
+			min-width: 0;
+			width: min(324px, 100%);
+			padding: 12px;
+			box-sizing: border-box;
+			background: #ffffff;
+			border-radius: 14px;
+			box-shadow: var(--qr-card-shadow);
+			line-height: 0;
+		}
+
+		/* QRCode 挂载点：宽度跟随白卡，canvas 与 img 叠放
+		   —— 库最终只会显示其中一个（另一个走内联 display:none），
+		   所以两个都绝对定位铺满，避免"看不到的那个"把高度撑成两倍 */
+		#qrcodeModal .qrcode-container {
+			position: relative;
+			width: 100%;
+			aspect-ratio: 1 / 1;
+			line-height: 0;
+		}
+
+		#qrcodeModal .qrcode-container canvas,
+		#qrcodeModal .qrcode-container img {
+			position: absolute;
+			top: 0;
+			left: 0;
+			width: 100% !important;
+			height: 100% !important;
+		}
+
+		/* 元信息 chips */
+		#qrcodeModal .qr-meta {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: center;
+			gap: 6px;
+			margin-top: 16px;
+		}
+
+		#qrcodeModal .qr-chip {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			padding: 5px 10px;
+			border-radius: 999px;
+			font-size: 11.5px;
+			font-weight: 600;
+			letter-spacing: 0.01em;
+			white-space: nowrap;
+			background: var(--qr-accent-soft);
+			border: 1px solid var(--qr-accent-line);
+			color: var(--qr-accent-ink);
+		}
+
+		#qrcodeModal .qr-chip::before {
+			content: '';
+			width: 4px;
+			height: 4px;
+			border-radius: 50%;
+			background: currentColor;
+			opacity: 0.55;
+			flex: 0 0 auto;
+		}
+
+		#qrcodeModal .qr-chip.is-mute {
+			background: transparent;
+			border-color: var(--qr-line);
+			color: var(--qr-t2);
+		}
+
+		#qrcodeModal .qr-chip.is-mute::before {
+			display: none;
+		}
+
+		html.dark-mode #qrcodeModal .qr-chip.is-mute {
+			border-color: rgba(255, 255, 255, 0.13);
+			color: #a8a29a;
+		}
+
+		#qrcodeModal .qr-chip.is-warn {
+			background: var(--qr-warn-soft);
+			border-color: var(--qr-warn-line);
+			color: var(--qr-warn);
+		}
+
+		#qrcodeModal .qr-hint {
+			margin: 13px 0 0;
+			text-align: center;
+			font-size: 12px;
+			font-weight: 500;
+			line-height: 1.6;
+			color: var(--qr-t2);
+		}
+
+		/* 底部按钮 */
+		#qrcodeModal .qr-modal-ft {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 10px;
+			padding: 0 20px 20px;
+		}
+
+		#qrcodeModal .qr-btn-ghost,
+		#qrcodeModal .qr-btn-primary {
+			height: 44px;
+			border-radius: 12px;
+			border: 0;
+			cursor: pointer;
+			font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+			font-size: 14px;
+			font-weight: 600;
+			letter-spacing: 0.01em;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 7px;
+			transition: transform 0.15s ease, box-shadow 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+			-webkit-appearance: none;
+			appearance: none;
+		}
+
+		#qrcodeModal .qr-btn-ghost svg,
+		#qrcodeModal .qr-btn-primary svg {
+			width: 15px;
+			height: 15px;
+			flex: 0 0 auto;
+		}
+
+		#qrcodeModal .qr-btn-ghost {
+			background: transparent;
+			color: var(--qr-ghost-t);
+			border: 1px solid var(--qr-ghost-bd);
+		}
+
+		#qrcodeModal .qr-btn-ghost:hover {
+			background: var(--qr-ghost-hover);
+		}
+
+		#qrcodeModal .qr-btn-primary {
+			background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
+			color: #fff;
+			box-shadow: 0 3px 12px rgba(6, 182, 212, 0.30);
+		}
+
+		#qrcodeModal .qr-btn-primary:hover {
+			transform: translateY(-1px);
+			box-shadow: 0 6px 20px rgba(6, 182, 212, 0.42);
+		}
+
+		#qrcodeModal .qr-btn-primary:active {
+			transform: translateY(0);
+			box-shadow: 0 2px 8px rgba(6, 182, 212, 0.32);
+		}
+
+		/* 错误态没有码可存：禁用主按钮并压掉所有 hover/active 反馈 */
+		#qrcodeModal .qr-btn-primary:disabled,
+		#qrcodeModal .qr-btn-primary:disabled:hover,
+		#qrcodeModal .qr-btn-primary:disabled:active {
+			opacity: 0.42;
+			box-shadow: none;
+			transform: none;
+			cursor: not-allowed;
+		}
+
+		#qrcodeModal .qr-btn-ghost:focus-visible,
+		#qrcodeModal .qr-btn-primary:focus-visible {
+			outline: 2px solid var(--qr-accent);
+			outline-offset: 2px;
+		}
+
+		/* 错误态内容块 */
+		#qrcodeModal .qr-error {
+			width: 100%;
+			min-height: 352px;
+			padding: 34px 24px;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 12px;
+			text-align: center;
+		}
+
+		#qrcodeModal .qr-error-icon {
+			width: 48px;
+			height: 48px;
+			border-radius: 14px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			background: var(--qr-warn-soft);
+			border: 1px solid var(--qr-warn-line);
+			color: var(--qr-warn);
+		}
+
+		#qrcodeModal .qr-error-icon svg {
+			width: 23px;
+			height: 23px;
+		}
+
+		#qrcodeModal .qr-error-title {
+			font-size: 14px;
+			font-weight: 650;
+			color: var(--qr-t1);
+		}
+
+		#qrcodeModal .qr-error-desc {
+			max-width: 280px;
+			font-size: 12.5px;
+			line-height: 1.7;
+			color: var(--qr-t2);
+		}
+
+		#qrcodeModal .qr-error-desc strong {
+			color: var(--qr-t1);
+			font-weight: 600;
+		}
+
+		/* 小屏：贴底抽屉形态（同一套 DOM，仅改对齐与圆角） */
+		@media (max-width: 640px) {
+			#qrcodeModal {
+				align-items: flex-end;
+				padding: 0;
+			}
+
+			#qrcodeModal .qr-modal {
+				max-width: 100%;
+				width: 100%;
+				border-radius: 22px 22px 0 0;
+				padding-bottom: env(safe-area-inset-bottom);
+			}
+
+			#qrcodeModal .qr-modal-hd {
+				padding: 16px 14px 12px;
+			}
+
+			#qrcodeModal .qr-modal-body {
+				padding: 16px 14px 14px;
+			}
+
+			#qrcodeModal .qr-stage {
+				padding: 8px;
+			}
+
+			#qrcodeModal .qr-card {
+				width: min(300px, 100%);
+				padding: 8px;
+			}
+
+			#qrcodeModal .qr-meta {
+				margin-top: 13px;
+			}
+
+			#qrcodeModal .qr-modal-ft {
+				padding: 0 14px 16px;
+			}
+
+			#qrcodeModal .qr-btn-ghost,
+			#qrcodeModal .qr-btn-primary {
+				height: 42px;
+				font-size: 13px;
+			}
 		}
 
 		/* 重置配置弹窗 */
@@ -9138,80 +12216,1266 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			flex: 1;
 		}
 
-		.ech-tabs {
-			display: flex;
-			gap: 6px;
-			margin-bottom: 15px;
-			flex-wrap: nowrap;
-			overflow-x: auto;
-			overflow-y: hidden;
-			padding-bottom: 8px;
-			scroll-behavior: smooth;
-			cursor: grab;
-			-webkit-user-select: none;
-			user-select: none;
+		/* ============================================================
+		   ECH 帮助弹窗（echdlg · 设计稿 v1）
+		   令牌策略：默认亮色令牌；html.dark-mode 覆盖为暗色令牌
+		   ============================================================ */
+		.echdlg {
+			/* --- 亮色令牌 --- */
+			--dlg-bg: #ffffff;
+			--surface: #f9fafb;
+			--surface-2: #f4f6f9;
+			--surface-3: #eef1f5;
+			--line: #e7eaf0;
+			--line-2: #d8dde6;
+			--t1: #101828;
+			--t2: #556070;
+			--t3: #8a94a4;
+			--brand: #2563eb;
+			--brand-2: #1d4ed8;
+			--ok: #15803d;
+			--ok-bg: #f0fdf4;
+			--ok-line: #bbf7d0;
+			--bad: #dc2626;
+			--bad-bg: #fef2f2;
+			--bad-line: #fecaca;
+			--warn: #b45309;
+			--warn-bg: #fffbeb;
+			--warn-line: #fde68a;
+			--redact: #1f2937;
+			--shadow: 0 30px 70px rgba(16, 24, 40, .18), 0 0 0 1px rgba(16, 24, 40, .06);
+
+			container-type: inline-size;
+			width: min(1000px, calc(100vw - 32px));
+			max-width: none;
+			max-height: calc(100vh - 40px);
+			padding: 26px 26px 20px;
+			border-radius: 20px;
+			background: var(--dlg-bg);
+			color: var(--t1);
+			text-align: left;
+			box-shadow: var(--shadow);
+			position: relative;
 		}
 
-		.ech-tabs.dragging {
+		/* --- 暗色令牌 --- */
+		html.dark-mode .echdlg {
+			--dlg-bg: #12151a;
+			--surface: #171b21;
+			--surface-2: #1c2129;
+			--surface-3: #212731;
+			--line: rgba(255, 255, 255, .085);
+			--line-2: rgba(255, 255, 255, .15);
+			--t1: #f0f4f9;
+			--t2: #a7b1c0;
+			--t3: #7b8696;
+			--brand: #60a5fa;
+			--brand-2: #3b82f6;
+			--ok: #4ade80;
+			--ok-bg: rgba(74, 222, 128, .10);
+			--ok-line: rgba(74, 222, 128, .28);
+			--bad: #f87171;
+			--bad-bg: rgba(248, 113, 113, .10);
+			--bad-line: rgba(248, 113, 113, .26);
+			--warn: #fbbf24;
+			--warn-bg: rgba(251, 191, 36, .10);
+			--warn-line: rgba(251, 191, 36, .26);
+			--redact: #cbd2dc;
+			--shadow: 0 34px 90px rgba(0, 0, 0, .62), 0 0 0 1px rgba(255, 255, 255, .05);
+
+			/* 兜底覆盖通用 .modal 与旧 .ech-help-modal 的背景/文字色 */
+			background: var(--dlg-bg);
+			color: var(--t1);
+		}
+
+		/* --- 关闭按钮（沿用站内 .modal-close 类名） --- */
+		#echHelpModal .modal-close {
+			position: absolute;
+			top: 20px;
+			right: 20px;
+			width: 30px;
+			height: 30px;
+			padding: 0;
+			display: grid;
+			place-items: center;
+			border: 0;
+			border-radius: 9px;
+			background: transparent;
+			color: var(--t3);
+			font-size: 19px;
+			line-height: 1;
+			cursor: pointer;
+			transition: .18s;
+		}
+
+		#echHelpModal .modal-close:hover {
+			background: var(--surface-2);
+			color: var(--t1);
+		}
+
+		/* --- 头部 --- */
+		.echdlg .dlg-head {
+			display: flex;
+			align-items: flex-start;
+			gap: 13px;
+			padding-right: 44px;
+			margin-bottom: 20px;
+		}
+
+		.echdlg .dlg-ico {
+			flex: 0 0 auto;
+			width: 38px;
+			height: 38px;
+			border-radius: 11px;
+			display: grid;
+			place-items: center;
+			background: linear-gradient(140deg, rgba(96, 165, 250, .20), rgba(59, 130, 246, .06));
+			border: 1px solid rgba(96, 165, 250, .26);
+			color: var(--brand);
+		}
+
+		.echdlg .dlg-ico svg {
+			width: 19px;
+			height: 19px;
+		}
+
+		.echdlg .dlg-head h2 {
+			margin: 0 0 4px;
+			font-size: 17px;
+			line-height: 1.35;
+			font-weight: 680;
+			letter-spacing: -.01em;
+			color: var(--t1);
+		}
+
+		.echdlg .dlg-head p {
+			margin: 0;
+			font-size: 12.5px;
+			line-height: 1.6;
+			color: var(--t3);
+		}
+
+		.echdlg .dlg-time {
+			margin-left: auto;
+			flex: 0 0 auto;
+			padding: 4px 9px;
+			border-radius: 999px;
+			border: 1px solid var(--line);
+			background: var(--surface-2);
+			font-size: 11px;
+			font-weight: 600;
+			color: var(--t3);
+			white-space: nowrap;
+		}
+
+		/* --- 分段选项卡 --- */
+		.echdlg .ech-tabs {
+			display: flex;
+			gap: 4px;
+			padding: 4px;
+			margin-bottom: 18px;
+			border-radius: 12px;
+			background: var(--surface-2);
+			border: 1px solid var(--line);
+		}
+
+		.echdlg .ech-tabs.dragging {
 			cursor: grabbing;
 		}
 
-		.ech-tabs::-webkit-scrollbar {
-			height: 4px;
-		}
-
-		.ech-tabs::-webkit-scrollbar-track {
+		.echdlg .ech-tab {
+			flex: 1 1 0;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 7px;
+			min-width: 0;
+			padding: 9px 10px;
+			border: 0;
+			border-radius: 9px;
 			background: transparent;
-		}
-
-		.ech-tabs::-webkit-scrollbar-thumb {
-			background: #d1d5db;
-			border-radius: 2px;
-		}
-
-		.ech-tabs::-webkit-scrollbar-thumb:hover {
-			background: #9ca3af;
-		}
-
-		.ech-tab {
-			padding: 8px 14px;
-			border: 2px solid #e5e7eb;
-			border-radius: 8px;
-			background: white;
-			cursor: pointer;
+			font: inherit;
 			font-size: 13px;
 			font-weight: 600;
-			transition: all 0.3s ease;
+			color: var(--t2);
+			cursor: pointer;
+			transition: background .18s, color .18s, box-shadow .18s;
 			white-space: nowrap;
-			flex-shrink: 0;
-			pointer-events: auto;
 		}
 
-		.ech-tab:hover {
-			border-color: #3b82f6;
+		.echdlg .ech-tab svg {
+			width: 15px;
+			height: 15px;
+			flex: 0 0 auto;
+			opacity: .8;
 		}
 
-		.ech-tab.active {
-			background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-			color: white;
-			border-color: #3b82f6;
+		.echdlg .ech-tab:hover {
+			color: var(--t1);
+			background: rgba(127, 127, 127, .07);
 		}
 
-		.ech-tab-content {
-			background: #f9fafb;
-			border-radius: 8px;
-			padding: 15px;
-			min-height: 100px;
-			max-height: calc(100vh - 200px);
+		.echdlg .ech-tab.active,
+		.echdlg .ech-tab[aria-selected="true"] {
+			background: var(--dlg-bg);
+			color: var(--t1);
+			box-shadow: 0 1px 2px rgba(0, 0, 0, .16), 0 0 0 1px var(--line);
+		}
+
+		.echdlg .ech-tab.active svg,
+		.echdlg .ech-tab[aria-selected="true"] svg {
+			opacity: 1;
+			color: var(--brand);
+		}
+
+		.echdlg .ech-tab:focus-visible {
+			outline: 2px solid var(--brand);
+			outline-offset: 1px;
+		}
+
+		/* --- 内容区 --- */
+		.echdlg .ech-content {
+			/* 236 = 设计稿给出的非内容高度估值；本站实测非内容高度为 248px
+			   （padding 46 + head 47+20 + tabs 47+18 + foot 54+16），
+			   再留 8px 余量，保证弹窗刚好落在 max-height:calc(100vh - 40px) 内、不出现外层滚动条 */
+			max-height: calc(100vh - 296px);
+			min-height: 0;
+			margin: 0;
 			overflow-y: auto;
+			overscroll-behavior: contain;
+			padding: 2px 4px 6px 2px;
+			scrollbar-width: thin;
+			scrollbar-color: var(--line-2) transparent;
 		}
 
-		.ech-tab-pane {
+		.echdlg .ech-content::-webkit-scrollbar {
+			width: 8px;
+		}
+
+		.echdlg .ech-content::-webkit-scrollbar-thumb {
+			background: var(--line-2);
+			border-radius: 99px;
+			border: 2px solid transparent;
+			background-clip: padding-box;
+		}
+
+		.echdlg .ech-tab-pane {
 			display: none;
 		}
 
-		.ech-tab-pane.active {
+		.echdlg .ech-tab-pane.active {
 			display: block;
+			animation: fade .22s ease;
+		}
+
+		@keyframes fade {
+			from {
+				opacity: 0;
+				transform: translateY(4px)
+			}
+
+			to {
+				opacity: 1;
+				transform: none
+			}
+		}
+
+		/* --- 通用排版 --- */
+		.echdlg .eyebrow {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			margin-bottom: 9px;
+			font-size: 10.5px;
+			font-weight: 700;
+			letter-spacing: .14em;
+			text-transform: uppercase;
+			color: var(--brand);
+		}
+
+		.echdlg .eyebrow::before {
+			content: "";
+			width: 14px;
+			height: 1.5px;
+			border-radius: 2px;
+			background: currentColor;
+			opacity: .7;
+		}
+
+		.echdlg h3.hero {
+			text-wrap: balance;
+			margin: 0 0 8px;
+			font-size: clamp(17px, 2.1cqi, 21px);
+			line-height: 1.45;
+			font-weight: 680;
+			letter-spacing: -.015em;
+			color: var(--t1);
+		}
+
+		.echdlg h3.hero mark {
+			background: linear-gradient(transparent 62%, rgba(96, 165, 250, .28) 62%);
+			color: inherit;
+			padding: 0 2px;
+		}
+
+		.echdlg .hero-sub {
+			margin: 0;
+			font-size: 13.5px;
+			line-height: 1.85;
+			color: var(--t2);
+			text-wrap: pretty;
+		}
+
+		.echdlg .hero-sub strong {
+			color: var(--t1);
+			font-weight: 650;
+		}
+
+		.echdlg .nw {
+			white-space: nowrap;
+		}
+
+		.echdlg .hero-wrap {
+			margin-bottom: 20px;
+		}
+
+		.echdlg .sec {
+			margin: 24px 0 12px;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			font-size: 13.5px;
+			font-weight: 680;
+			color: var(--t1);
+		}
+
+		.echdlg .sec::after {
+			content: "";
+			flex: 1;
+			height: 1px;
+			background: var(--line);
+		}
+
+		.echdlg code {
+			padding: 1.5px 6px;
+			border-radius: 5px;
+			background: var(--surface-3);
+			border: 1px solid var(--line);
+			font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+			font-size: .88em;
+			color: var(--t1);
+			white-space: nowrap;
+		}
+
+		/* --- 信封对比 --- */
+		.echdlg .compare {
+			display: grid;
+			grid-template-columns: 1fr;
+			gap: 12px;
+		}
+
+		@container (min-width:700px) {
+			.echdlg .compare {
+				grid-template-columns: 1fr 1fr;
+			}
+		}
+
+		.echdlg .ccard {
+			padding: 14px;
+			border-radius: 14px;
+			border: 1px solid var(--line);
+			background: var(--surface);
+			display: flex;
+			flex-direction: column;
+			gap: 12px;
+		}
+
+		.echdlg .ccard.is-bad {
+			border-color: var(--bad-line);
+			background: linear-gradient(180deg, var(--bad-bg), transparent 58%), var(--surface);
+		}
+
+		.echdlg .ccard.is-ok {
+			border-color: var(--ok-line);
+			background: linear-gradient(180deg, var(--ok-bg), transparent 58%), var(--surface);
+		}
+
+		.echdlg .ccard-head {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+		}
+
+		.echdlg .ccard-head h4 {
+			margin: 0;
+			font-size: 13px;
+			font-weight: 680;
+			color: var(--t1);
+		}
+
+		.echdlg .pill {
+			margin-left: auto;
+			padding: 2.5px 8px;
+			border-radius: 999px;
+			font-size: 10.5px;
+			font-weight: 700;
+			letter-spacing: .02em;
+			border: 1px solid transparent;
+			white-space: nowrap;
+		}
+
+		.echdlg .pill.bad {
+			color: var(--bad);
+			background: var(--bad-bg);
+			border-color: var(--bad-line);
+		}
+
+		.echdlg .pill.ok {
+			color: var(--ok);
+			background: var(--ok-bg);
+			border-color: var(--ok-line);
+		}
+
+		.echdlg .pill.plain {
+			color: var(--t3);
+			background: var(--surface-2);
+			border-color: var(--line);
+		}
+
+		/* 信封 */
+		.echdlg .env {
+			border: 1px solid var(--line-2);
+			border-radius: 11px;
+			background: var(--surface-2);
+			overflow: hidden;
+		}
+
+		.echdlg .env-top {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			padding: 8px 10px;
+			border-bottom: 1px dashed var(--line-2);
+			font-size: 10px;
+			font-weight: 600;
+			letter-spacing: .1em;
+			text-transform: uppercase;
+			color: var(--t3);
+		}
+
+		.echdlg .stamp {
+			margin-left: auto;
+			width: 18px;
+			height: 15px;
+			border: 1px solid var(--line-2);
+			border-radius: 3px;
+			background: repeating-linear-gradient(45deg, transparent 0 3px, var(--line-2) 3px 4px);
+		}
+
+		.echdlg .env-body {
+			padding: 11px 12px 12px;
+		}
+
+		.echdlg .addr-row {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			min-height: 24px;
+		}
+
+		.echdlg .addr {
+			font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+			font-size: 12.5px;
+			font-weight: 600;
+			letter-spacing: -.01em;
+			padding-bottom: 2px;
+			border-bottom: 1px solid currentColor;
+		}
+
+		.echdlg .addr.is-bad {
+			color: var(--bad);
+		}
+
+		.echdlg .addr.is-ok {
+			color: var(--ok);
+		}
+
+		.echdlg .addr.redacted {
+			color: var(--t3);
+			background: transparent;
+			border-bottom-color: transparent;
+			letter-spacing: .06em;
+			user-select: none;
+		}
+
+		.echdlg .env-note {
+			margin: 8px 0 0;
+			font-size: 11.5px;
+			line-height: 1.6;
+			color: var(--t3);
+		}
+
+		.echdlg .env-lock {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			margin-top: 9px;
+			padding: 4px 8px;
+			border-radius: 6px;
+			background: var(--surface-3);
+			font-size: 11px;
+			color: var(--t2);
+		}
+
+		.echdlg .env-lock svg {
+			width: 12px;
+			height: 12px;
+			color: var(--ok);
+			flex: 0 0 auto;
+		}
+
+		.echdlg .verdict {
+			list-style: none;
+			margin: 0;
+			padding: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+		}
+
+		.echdlg .verdict li {
+			display: flex;
+			align-items: flex-start;
+			gap: 7px;
+			font-size: 12px;
+			line-height: 1.6;
+			color: var(--t2);
+		}
+
+		.echdlg .verdict svg {
+			width: 13px;
+			height: 13px;
+			flex: 0 0 auto;
+			margin-top: 3px;
+		}
+
+		.echdlg .verdict .v-ok svg {
+			color: var(--ok);
+		}
+
+		.echdlg .verdict .v-no svg {
+			color: var(--bad);
+		}
+
+		/* --- 链路流程 --- */
+		.echdlg .flows {
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+		}
+
+		.echdlg .flow {
+			padding: 12px 13px;
+			border-radius: 12px;
+			border: 1px solid var(--line);
+			background: var(--surface);
+		}
+
+		.echdlg .flow.bad {
+			border-color: var(--bad-line);
+		}
+
+		.echdlg .flow.ok {
+			border-color: var(--ok-line);
+		}
+
+		.echdlg .flow-tag {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			margin-bottom: 9px;
+			font-size: 11px;
+			font-weight: 700;
+			letter-spacing: .04em;
+		}
+
+		.echdlg .flow.bad .flow-tag {
+			color: var(--bad);
+		}
+
+		.echdlg .flow.ok .flow-tag {
+			color: var(--ok);
+		}
+
+		.echdlg .flow-tag i {
+			width: 6px;
+			height: 6px;
+			border-radius: 50%;
+			background: currentColor;
+		}
+
+		.echdlg .track {
+			display: flex;
+			align-items: stretch;
+			gap: 0;
+			flex-wrap: wrap;
+		}
+
+		.echdlg .node {
+			flex: 1 1 0;
+			min-width: 110px;
+			padding: 9px 10px;
+			border-radius: 9px;
+			background: var(--surface-2);
+			border: 1px solid var(--line);
+			font-size: 11.5px;
+			line-height: 1.55;
+			color: var(--t2);
+			text-align: center;
+		}
+
+		.echdlg .node b {
+			display: block;
+			font-size: 12px;
+			font-weight: 650;
+			color: var(--t1);
+			margin-bottom: 2px;
+		}
+
+		.echdlg .flow.bad .node b {
+			color: var(--bad);
+		}
+
+		.echdlg .flow.ok .node b {
+			color: var(--ok);
+		}
+
+		.echdlg .node.dim {
+			opacity: .85;
+		}
+
+		.echdlg .arw {
+			display: grid;
+			place-items: center;
+			width: 26px;
+			flex: 0 0 26px;
+			color: var(--t3);
+			font-size: 13px;
+		}
+
+		@container (max-width:640px) {
+			.echdlg .track {
+				flex-direction: column;
+			}
+
+			.echdlg .node {
+				width: 100%;
+			}
+
+			.echdlg .arw {
+				width: 100%;
+				height: 20px;
+				flex: 0 0 20px;
+				transform: rotate(90deg);
+			}
+		}
+
+		/* --- 金句 --- */
+		.echdlg .oneliner {
+			position: relative;
+			margin: 18px 0 0;
+			padding: 15px 16px 15px 17px;
+			border-radius: 12px;
+			border: 1px solid var(--line);
+			border-left: 3px solid var(--brand);
+			background: var(--surface);
+		}
+
+		.echdlg .oneliner span {
+			display: block;
+			margin-bottom: 6px;
+			font-size: 10px;
+			font-weight: 700;
+			letter-spacing: .14em;
+			text-transform: uppercase;
+			color: var(--brand);
+		}
+
+		.echdlg .oneliner p {
+			margin: 0;
+			font-size: 14px;
+			line-height: 1.7;
+			font-weight: 600;
+			color: var(--t1);
+		}
+
+		/* --- 折叠 --- */
+		.echdlg .acc {
+			margin-top: 9px;
+			border: 1px solid var(--line);
+			border-radius: 11px;
+			background: var(--surface);
+			overflow: hidden;
+		}
+
+		.echdlg .acc+.acc {
+			margin-top: 8px;
+		}
+
+		.echdlg .acc summary {
+			display: flex;
+			align-items: center;
+			gap: 9px;
+			padding: 11px 13px;
+			cursor: pointer;
+			list-style: none;
+			font-size: 12.5px;
+			font-weight: 620;
+			color: var(--t1);
+			transition: background .16s;
+		}
+
+		.echdlg .acc summary::-webkit-details-marker {
+			display: none;
+		}
+
+		.echdlg .acc summary:hover {
+			background: var(--surface-2);
+		}
+
+		.echdlg .acc summary::after {
+			content: "+";
+			margin-left: auto;
+			width: 18px;
+			height: 18px;
+			flex: 0 0 18px;
+			display: grid;
+			place-items: center;
+			border-radius: 5px;
+			background: var(--surface-3);
+			color: var(--t2);
+			font-size: 13px;
+			font-weight: 600;
+			line-height: 1;
+		}
+
+		.echdlg .acc[open] summary::after {
+			content: "−";
+		}
+
+		.echdlg .acc summary:focus-visible {
+			outline: 2px solid var(--brand);
+			outline-offset: -2px;
+		}
+
+		.echdlg .acc-body {
+			padding: 0 13px 13px;
+			font-size: 12.5px;
+			line-height: 1.85;
+			color: var(--t2);
+			text-wrap: pretty;
+		}
+
+		.echdlg .acc-body p {
+			margin: 0 0 8px;
+		}
+
+		.echdlg .acc-body p:last-child {
+			margin-bottom: 0;
+		}
+
+		.echdlg .acc-body b {
+			color: var(--t1);
+			font-weight: 650;
+		}
+
+		/* 术语表 */
+		.echdlg .glossary {
+			margin: 0;
+			display: grid;
+			gap: 9px;
+		}
+
+		.echdlg .glossary>div {
+			display: grid;
+			grid-template-columns: 88px 1fr;
+			gap: 10px;
+			align-items: start;
+			padding-bottom: 9px;
+			border-bottom: 1px dashed var(--line);
+		}
+
+		.echdlg .glossary>div:last-child {
+			padding-bottom: 0;
+			border-bottom: 0;
+		}
+
+		.echdlg .glossary dt {
+			font-family: ui-monospace, Consolas, monospace;
+			font-size: 11.5px;
+			font-weight: 700;
+			color: var(--brand);
+			letter-spacing: .01em;
+		}
+
+		.echdlg .glossary dd {
+			margin: 0;
+			font-size: 12px;
+			line-height: 1.75;
+			color: var(--t2);
+		}
+
+		@container (max-width:520px) {
+			.echdlg .glossary>div {
+				grid-template-columns: 1fr;
+				gap: 3px;
+			}
+		}
+
+		/* --- 步骤 --- */
+		.echdlg .steps {
+			display: flex;
+			flex-direction: column;
+			gap: 9px;
+		}
+
+		.echdlg .step {
+			display: flex;
+			gap: 11px;
+			padding: 12px 13px;
+			border-radius: 12px;
+			border: 1px solid var(--line);
+			background: var(--surface);
+		}
+
+		.echdlg .num {
+			flex: 0 0 22px;
+			width: 22px;
+			height: 22px;
+			border-radius: 7px;
+			display: grid;
+			place-items: center;
+			background: linear-gradient(140deg, rgba(96, 165, 250, .22), rgba(59, 130, 246, .07));
+			border: 1px solid rgba(96, 165, 250, .28);
+			color: var(--brand);
+			font-size: 11.5px;
+			font-weight: 800;
+		}
+
+		.echdlg .step h4 {
+			margin: 0 0 3px;
+			font-size: 12.5px;
+			font-weight: 650;
+			color: var(--t1);
+			line-height: 1.5;
+		}
+
+		.echdlg .step p {
+			margin: 0;
+			font-size: 11.5px;
+			line-height: 1.7;
+			color: var(--t3);
+		}
+
+		/* --- 客户端 --- */
+		.echdlg .clients {
+			display: grid;
+			grid-template-columns: 1fr;
+			gap: 9px;
+		}
+
+		@container (min-width:640px) {
+			.echdlg .clients {
+				grid-template-columns: repeat(2, 1fr);
+			}
+		}
+
+		.echdlg .client {
+			display: flex;
+			flex-direction: column;
+			gap: 3px;
+			padding: 11px 12px;
+			border-radius: 11px;
+			border: 1px solid var(--line);
+			background: var(--surface);
+			text-decoration: none;
+			transition: .16s;
+		}
+
+		.echdlg .client:hover {
+			border-color: var(--line-2);
+			transform: translateY(-1px);
+		}
+
+		.echdlg .client span {
+			font-size: 10px;
+			font-weight: 700;
+			letter-spacing: .1em;
+			text-transform: uppercase;
+			color: var(--t3);
+		}
+
+		.echdlg .client strong {
+			font-size: 12.5px;
+			font-weight: 680;
+			color: var(--t1);
+		}
+
+		.echdlg .client em {
+			font-style: normal;
+			font-family: ui-monospace, Consolas, monospace;
+			font-size: 11px;
+			color: var(--brand);
+		}
+
+		.echdlg .client small {
+			font-size: 11px;
+			color: var(--t3);
+			line-height: 1.5;
+		}
+
+		/* --- 提示条 --- */
+		.echdlg .callout {
+			display: flex;
+			gap: 10px;
+			margin-top: 14px;
+			padding: 12px 13px;
+			border-radius: 11px;
+			border: 1px solid var(--warn-line);
+			background: var(--warn-bg);
+		}
+
+		.echdlg .callout svg {
+			width: 15px;
+			height: 15px;
+			flex: 0 0 15px;
+			margin-top: 1px;
+			color: var(--warn);
+		}
+
+		.echdlg .callout h4 {
+			margin: 0 0 3px;
+			font-size: 12px;
+			font-weight: 700;
+			color: var(--t1);
+		}
+
+		.echdlg .callout p {
+			margin: 0;
+			font-size: 11.5px;
+			line-height: 1.7;
+			color: var(--t2);
+		}
+
+		/* --- 判据卡 --- */
+		.echdlg .judge {
+			display: grid;
+			grid-template-columns: 1fr;
+			gap: 10px;
+		}
+
+		@container (min-width:640px) {
+			.echdlg .judge {
+				grid-template-columns: 1fr 1fr;
+			}
+		}
+
+		.echdlg .jcard {
+			padding: 14px;
+			border-radius: 13px;
+			border: 1px solid var(--line);
+			background: var(--surface);
+			display: flex;
+			flex-direction: column;
+			gap: 7px;
+		}
+
+		.echdlg .jcard.ok {
+			border-color: var(--ok-line);
+			background: linear-gradient(180deg, var(--ok-bg), transparent 62%), var(--surface);
+		}
+
+		.echdlg .jcard.no {
+			border-color: var(--bad-line);
+			background: linear-gradient(180deg, var(--bad-bg), transparent 62%), var(--surface);
+		}
+
+		.echdlg .jcard-k {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			font-size: 10.5px;
+			font-weight: 700;
+			letter-spacing: .1em;
+			text-transform: uppercase;
+			color: var(--t3);
+		}
+
+		.echdlg .jcard .val {
+			font-family: ui-monospace, Consolas, monospace;
+			font-size: 13.5px;
+			font-weight: 700;
+			letter-spacing: -.01em;
+			word-break: break-all;
+		}
+
+		.echdlg .jcard.ok .val {
+			color: var(--ok);
+		}
+
+		.echdlg .jcard.no .val {
+			color: var(--bad);
+		}
+
+		.echdlg .jcard-r {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			font-size: 12px;
+			font-weight: 650;
+			margin-top: auto;
+			padding-top: 3px;
+		}
+
+		.echdlg .jcard-r svg {
+			width: 14px;
+			height: 14px;
+			flex: 0 0 14px;
+		}
+
+		.echdlg .jcard.ok .jcard-r {
+			color: var(--ok);
+		}
+
+		.echdlg .jcard.no .jcard-r {
+			color: var(--bad);
+		}
+
+		/* --- 工具卡 --- */
+		.echdlg .tool {
+			display: flex;
+			gap: 13px;
+			margin-top: 16px;
+			padding: 15px;
+			border-radius: 14px;
+			border: 1px solid rgba(96, 165, 250, .30);
+			background: linear-gradient(140deg, rgba(96, 165, 250, .11), rgba(59, 130, 246, .03) 62%), var(--surface);
+		}
+
+		.echdlg .tool-ico {
+			flex: 0 0 40px;
+			width: 40px;
+			height: 40px;
+			border-radius: 11px;
+			display: grid;
+			place-items: center;
+			background: var(--dlg-bg);
+			border: 1px solid rgba(96, 165, 250, .3);
+			color: var(--brand);
+		}
+
+		.echdlg .tool-ico svg {
+			width: 20px;
+			height: 20px;
+		}
+
+		.echdlg .tool-main {
+			flex: 1;
+			min-width: 0;
+		}
+
+		.echdlg .tool-head {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			flex-wrap: wrap;
+			margin-bottom: 4px;
+		}
+
+		.echdlg .tool-head h4 {
+			margin: 0;
+			font-size: 13.5px;
+			font-weight: 700;
+			color: var(--t1);
+		}
+
+		.echdlg .tool p {
+			margin: 0 0 11px;
+			font-size: 12px;
+			line-height: 1.7;
+			color: var(--t2);
+		}
+
+		.echdlg .tool-actions {
+			display: flex;
+			align-items: center;
+			gap: 9px;
+			flex-wrap: wrap;
+		}
+
+		/* --- 按钮 --- */
+		.echdlg .btn {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			padding: 8px 14px;
+			border-radius: 9px;
+			border: 1px solid transparent;
+			font: inherit;
+			font-size: 12.5px;
+			font-weight: 650;
+			letter-spacing: 0;
+			text-decoration: none;
+			cursor: pointer;
+			transition: transform .16s, box-shadow .16s, background .16s, border-color .16s;
+		}
+
+		.echdlg .btn svg {
+			width: 14px;
+			height: 14px;
+		}
+
+		.echdlg .btn.primary,
+		.echdlg .btn-primary {
+			background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+			color: #fff;
+			box-shadow: 0 6px 16px -6px rgba(37, 99, 235, .7);
+		}
+
+		.echdlg .btn.primary:hover,
+		.echdlg .btn-primary:hover {
+			transform: translateY(-1px);
+			box-shadow: 0 10px 22px -8px rgba(37, 99, 235, .85);
+		}
+
+		/* 覆盖通用 .btn-primary 的高光扫过伪元素 */
+		.echdlg .btn-primary::before {
+			content: none;
+		}
+
+		.echdlg .btn.ghost {
+			background: transparent;
+			border-color: var(--line-2);
+			color: var(--t2);
+		}
+
+		.echdlg .btn.ghost:hover {
+			border-color: var(--brand);
+			color: var(--t1);
+			background: rgba(96, 165, 250, .07);
+		}
+
+		.echdlg .btn:focus-visible {
+			outline: 2px solid var(--brand);
+			outline-offset: 2px;
+		}
+
+		/* --- 小提示列表 --- */
+		.echdlg .hints {
+			margin-top: 12px;
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+		}
+
+		.echdlg .hints div {
+			display: flex;
+			gap: 7px;
+			font-size: 11.5px;
+			line-height: 1.7;
+			color: var(--t3);
+		}
+
+		.echdlg .hints svg {
+			width: 13px;
+			height: 13px;
+			flex: 0 0 13px;
+			margin-top: 3px;
+			color: var(--t3);
+		}
+
+		.echdlg .hints b {
+			color: var(--t2);
+			font-weight: 650;
+		}
+
+		/* --- 底部 --- */
+		.echdlg .dlg-foot {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			margin-top: 16px;
+			padding-top: 14px;
+			border-top: 1px solid var(--line);
+		}
+
+		.echdlg .dlg-foot .hint {
+			font-size: 11.5px;
+			color: var(--t3);
+			line-height: 1.6;
+		}
+
+		.echdlg .dlg-foot .hint a {
+			color: var(--brand);
+			text-decoration: none;
+			font-weight: 600;
+		}
+
+		.echdlg .dlg-foot .hint a:hover {
+			text-decoration: underline;
+		}
+
+		.echdlg .dlg-foot .btn {
+			margin-left: auto;
+			margin-top: 0;
+			width: auto;
+			padding: 9px 20px;
+		}
+
+		/* 注意：容器查询无法查询容器自身，弹窗自身的 padding/border-radius
+		   必须走视口媒体查询（见下方 @media (max-width:520px) 的 #echHelpModal .echdlg） */
+		@container (max-width:520px) {
+			.echdlg .dlg-time {
+				display: none;
+			}
+
+			.echdlg .ech-tab {
+				font-size: 12px;
+				padding: 8px 6px;
+				gap: 5px;
+			}
+
+			.echdlg .ech-tab svg {
+				display: none;
+			}
+
+			.echdlg .ech-content {
+				max-height: none;
+				overflow: visible;
+			}
+
+			.echdlg .tool {
+				flex-direction: column;
+			}
+
+			.echdlg .dlg-foot {
+				flex-wrap: wrap;
+			}
+
+			.echdlg .dlg-foot .btn {
+				width: 100%;
+				margin-left: 0;
+			}
+		}
+
+		/* 窄屏下弹窗自身的 padding / 圆角：必须用视口媒体查询 + ID 权重，
+		   才能同时压过 @media(max-width:768px) 与 (max-width:480px) 的通用 .modal 规则 */
+		@media (max-width:520px) {
+			#echHelpModal .echdlg {
+				padding: 20px 16px 16px;
+				border-radius: 16px;
+			}
 		}
 
 		#onlineOptimizeModal {
@@ -9853,29 +14117,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			color: #ffffff;
 		}
 
-		html.dark-mode .ech-tab {
-			background: var(--input-bg);
-			border-color: var(--border-color);
-			color: var(--text-primary);
-		}
-
-		html.dark-mode .ech-tab.active {
-			background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-			color: white;
-		}
-
-		html.dark-mode .ech-tab-content {
-			background: var(--input-bg);
-		}
-
-		html.dark-mode .ech-tabs::-webkit-scrollbar-thumb {
-			background: #4b5563;
-		}
-
-		html.dark-mode .ech-tabs::-webkit-scrollbar-thumb:hover {
-			background: #6b7280;
-		}
-
 		/* 消息通知设置样式 */
 		.notification-row {
 			display: flex;
@@ -10002,6 +14243,9 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		}
 
 		/* ==================== CF 使用统计模块样式 ==================== */
+		/* 作用域说明：本模块的显隐仍由 renderUI() 用 style.display 控制，显示时会把
+		   .cf-usage-module 类移除，因此组件样式统一挂 #cfUsageModule；ID 特异性同时
+		   用来压过全局 .module / .module-title / .module-icon 的通用规则。 */
 
 		.cf-usage-module {
 			display: none;
@@ -10011,249 +14255,581 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			display: block !important;
 		}
 
-		.cf-usage-wrapper {
-			padding: 20px 0;
+		/* 设计令牌：深浅色只换值，不换结构 */
+		#cfUsageModule {
+			--cf-green: #059669;
+			/* 亮色模式：对白底 3.5:1（满足 1.4.11 图形对比度） */
+			--cf-blue: #3b82f6;
+			/* 3.6:1 */
+			--cf-amber: #d97706;
+			--cf-red: #dc2626;
+			--cf-track: #e6ecf4;
+			--cf-line: #e5e7eb;
+			--cf-surface: #f8fafc;
+			--cf-ink: #1f2937;
+			--cf-ink-2: #6b7280;
+			--cf-gap: 3px;
+			/* 状态色默认值（ok），由 [data-state] 覆盖 */
+			--st: #059669;
+			--st-bg: rgba(5, 150, 105, 0.10);
+			--st-bd: rgba(5, 150, 105, 0.26);
 		}
 
-		/* 统计卡片 */
-		.cf-stats-card {
-			background: linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(6, 182, 212, 0.1) 100%);
-			border-radius: 12px;
-			padding: 20px;
-			margin-bottom: 24px;
-			border-left: 4px solid #3b82f6;
+		html.dark-mode #cfUsageModule {
+			--cf-green: #34d399;
+			--cf-blue: #60a5fa;
+			--cf-amber: #fbbf24;
+			--cf-red: #f87171;
+			--cf-track: rgba(255, 255, 255, 0.10);
+			--cf-line: rgba(255, 255, 255, 0.13);
+			--cf-surface: rgba(255, 255, 255, 0.05);
+			--cf-ink: #e5e5e5;
+			--cf-ink-2: #a0a0a0;
+			--st: #34d399;
+			--st-bg: rgba(52, 211, 153, 0.12);
+			--st-bd: rgba(52, 211, 153, 0.28);
 		}
 
-		.cf-stats-grid {
-			display: grid;
-			grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-			gap: 20px;
+		/* 状态色：ok / warn / danger（显式 rgba，不依赖 color-mix()，兼容旧版 Safari） */
+		#cfUsageModule[data-state="ok"] {
+			--st: #059669;
+			--st-bg: rgba(5, 150, 105, 0.10);
+			--st-bd: rgba(5, 150, 105, 0.26);
 		}
 
-		.cf-stat-item {
-			display: flex;
-			flex-direction: column;
+		#cfUsageModule[data-state="warn"] {
+			--st: #d97706;
+			--st-bg: rgba(217, 119, 6, 0.11);
+			--st-bd: rgba(217, 119, 6, 0.30);
 		}
 
-		.cf-stat-label {
-			font-size: 12px;
-			color: #6b7280;
-			margin-bottom: 8px;
-			text-transform: uppercase;
-			letter-spacing: 0.5px;
-			font-weight: 600;
+		#cfUsageModule[data-state="danger"] {
+			--st: #dc2626;
+			--st-bg: rgba(220, 38, 38, 0.11);
+			--st-bd: rgba(220, 38, 38, 0.30);
 		}
 
-		.cf-stat-value {
-			font-size: 24px;
-			font-weight: 700;
+		html.dark-mode #cfUsageModule[data-state="ok"] {
+			--st: #34d399;
+			--st-bg: rgba(52, 211, 153, 0.12);
+			--st-bd: rgba(52, 211, 153, 0.28);
 		}
 
-		.cf-value-green {
-			color: #10b981;
+		html.dark-mode #cfUsageModule[data-state="warn"] {
+			--st: #fbbf24;
+			--st-bg: rgba(251, 191, 36, 0.12);
+			--st-bd: rgba(251, 191, 36, 0.30);
 		}
 
-		.cf-value-blue {
-			color: #3b82f6;
+		html.dark-mode #cfUsageModule[data-state="danger"] {
+			--st: #f87171;
+			--st-bg: rgba(248, 113, 113, 0.12);
+			--st-bd: rgba(248, 113, 113, 0.30);
 		}
 
-		.cf-value-orange {
-			color: #f59e0b;
+		/* 标题行：把摘要并进去，折叠时标题行就是全部内容 */
+		#cfUsageModule .module-title {
+			margin-bottom: 0;
+			min-width: 0;
 		}
 
-		.cf-progress-header {
-			display: flex;
-			justify-content: space-between;
-			align-items: center;
-			margin-bottom: 12px;
-		}
-
-		.cf-progress-title {
-			font-size: 13px;
-			font-weight: 600;
-			color: #1f2937;
-		}
-
-		.cf-percentage-badge {
-			font-size: 13px;
-			font-weight: 600;
-			color: #f59e0b;
-			background: rgba(245, 158, 11, 0.1);
-			padding: 4px 12px;
-			border-radius: 20px;
-		}
-
-		.cf-progress-bar {
-			position: relative;
-			height: 28px;
-			background: linear-gradient(90deg, #9ca3af 0%, #6b7280 100%);
-			border-radius: 14px;
+		#cfUsageModule .module-label {
+			min-width: 0;
+			white-space: nowrap;
 			overflow: hidden;
-			box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.06);
+			text-overflow: ellipsis;
 		}
 
-		.cf-bar-segment {
-			position: absolute;
-			height: 100%;
-			border-radius: 0;
-			width: 0%;
-			transition: width 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+		#cfUsageModule .module-title .collapse-icon {
+			margin-left: 14px;
+		}
+
+		#cfUsageModule .cf-head-meta {
+			margin-left: auto;
 			display: flex;
 			align-items: center;
-			font-size: 11px;
-			font-weight: 700;
-			color: white;
-		}
-
-		.cf-bar-green {
-			background: linear-gradient(90deg, #10b981 0%, #059669 100%);
-			box-shadow: 0 0 12px rgba(16, 185, 129, 0.5);
+			flex-wrap: wrap;
+			gap: 6px 10px;
+			font-variant-numeric: tabular-nums;
+			font-feature-settings: "tnum";
+			min-width: 0;
 			justify-content: flex-end;
-			padding-right: 12px;
-			opacity: 0.9;
 		}
 
-		.cf-bar-blue {
-			background: linear-gradient(90deg, #3b82f6 0%, #1d4ed8 100%);
-			box-shadow: 0 0 12px rgba(59, 130, 246, 0.5);
-			justify-content: center;
+		#cfUsageModule .cf-head-pct {
+			font-size: 14px;
+			font-weight: 700;
+			letter-spacing: -0.01em;
+			color: var(--st);
+		}
+
+		#cfUsageModule .cf-head-rule {
+			display: block;
+			width: 1px;
+			height: 13px;
+			background: var(--cf-line);
+			flex: 0 0 1px;
+		}
+
+		/* 标题行继承 700，这里显式降回常规：只有「已用」加粗，「 / 配额」保持常规字重 */
+		#cfUsageModule .cf-head-nums {
+			font-size: 13px;
+			font-weight: 400;
+			color: var(--cf-ink-2);
+			white-space: nowrap;
+		}
+
+		#cfUsageModule .cf-head-nums b {
+			color: var(--cf-ink);
+			font-weight: 650;
+		}
+
+		#cfUsageModule .cf-head-left {
+			display: inline-flex;
+			align-items: baseline;
+			gap: 5px;
+			white-space: nowrap;
+			font-size: 11.5px;
+			color: var(--cf-ink-2);
+			padding: 3px 9px;
+			border-radius: 999px;
+			border: 1px solid var(--cf-line);
+			background: var(--cf-surface);
+		}
+
+		#cfUsageModule .cf-head-left b {
+			color: var(--cf-ink);
+			font-weight: 650;
+			font-size: 12.5px;
+			font-variant-numeric: tabular-nums;
+		}
+
+		#cfUsageModule[data-state="danger"] .cf-head-left b {
+			color: var(--cf-red);
+		}
+
+		/* 折叠态细条：5px，贴在标题下方（展开时隐藏） */
+		#cfUsageModule .cf-strip {
+			display: none;
+			margin-top: 14px;
+			height: 5px;
+			border-radius: 999px;
+			background: var(--cf-track);
+			overflow: hidden;
+			position: relative;
+		}
+
+		#cfUsageModule.collapsed .cf-strip {
+			display: flex;
+			gap: 2px;
+		}
+
+		#cfUsageModule .cf-strip i {
+			display: block;
+			height: 100%;
+			border-radius: 999px;
+			transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+		}
+
+		#cfUsageModule .cf-strip .s-w {
+			background: var(--cf-green);
+		}
+
+		#cfUsageModule .cf-strip .s-p {
+			background: var(--cf-blue);
+		}
+
+		/* 展开区 */
+		#cfUsageModule .cf-detail {
+			padding-top: 22px;
+		}
+
+		#cfUsageModule .cf-hero-top {
+			display: flex;
+			align-items: flex-end;
+			justify-content: space-between;
+			gap: 16px;
+			margin-bottom: 12px;
+			flex-wrap: wrap;
+		}
+
+		#cfUsageModule .cf-hero-label {
+			font-size: 12px;
+			letter-spacing: 0.06em;
+			color: var(--cf-ink-2);
+			font-weight: 600;
+			display: flex;
+			align-items: center;
+			gap: 9px;
+		}
+
+		#cfUsageModule .cf-state {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			padding: 2px 8px;
+			border-radius: 999px;
+			font-size: 11px;
+			font-weight: 650;
+			letter-spacing: 0;
+			border: 1px solid var(--st-bd);
+			color: var(--st);
+			background: var(--st-bg);
+		}
+
+		#cfUsageModule .cf-state::before {
+			content: '';
+			width: 5px;
+			height: 5px;
+			border-radius: 50%;
+			background: currentColor;
+		}
+
+		#cfUsageModule .cf-hero-fig {
+			display: flex;
+			align-items: baseline;
+			gap: 8px;
+			font-variant-numeric: tabular-nums;
+			font-feature-settings: "tnum";
+		}
+
+		#cfUsageModule .cf-hero-fig b {
+			font-size: 26px;
+			font-weight: 700;
+			letter-spacing: -0.02em;
+			color: var(--cf-ink);
+			line-height: 1;
+		}
+
+		#cfUsageModule .cf-hero-fig span {
+			font-size: 13px;
+			color: var(--cf-ink-2);
+		}
+
+		/* 主进度条：12px，两段之间 3px 留白 */
+		#cfUsageModule .cf-meter {
+			display: flex;
+			gap: var(--cf-gap);
+			height: 12px;
+			border-radius: 999px;
+			background: var(--cf-track);
+			overflow: hidden;
+			box-shadow: inset 0 1px 2px rgba(16, 24, 40, 0.06);
+		}
+
+		#cfUsageModule .cf-seg {
+			height: 100%;
+			border-radius: 999px;
+			overflow: hidden;
+			transition: width 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+			min-width: 0;
+			box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+		}
+
+		#cfUsageModule .cf-seg--w {
+			background: var(--cf-green);
+		}
+
+		#cfUsageModule .cf-seg--p {
+			background: var(--cf-blue);
+		}
+
+		/* 明细账（替代原来的三张渐变大卡） */
+		#cfUsageModule .cf-lhead {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) 128px 92px 104px;
+			align-items: center;
+			gap: 14px;
+			padding: 0 2px 8px;
+			margin-top: 20px;
+			font-size: 10.5px;
+			letter-spacing: 0.07em;
+			color: var(--cf-ink-2);
+			font-weight: 600;
+			border-bottom: 1px solid var(--cf-line);
+		}
+
+		#cfUsageModule .cf-lhead span:not(:first-child) {
+			text-align: right;
+		}
+
+		#cfUsageModule .cf-ledger {
+			margin: 0;
+			padding: 0;
+			list-style: none;
+			border-top: 0;
+		}
+
+		#cfUsageModule .cf-ledger li {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) 128px 92px 104px;
+			align-items: center;
+			gap: 14px;
+			padding: 11px 2px;
+			border-bottom: 1px solid var(--cf-line);
+			transition: background 0.16s ease;
+		}
+
+		#cfUsageModule .cf-ledger li:hover {
+			background: var(--cf-surface);
+		}
+
+		#cfUsageModule .cf-ledger .k {
+			display: flex;
+			align-items: center;
+			gap: 9px;
+			font-size: 13px;
+			color: var(--cf-ink);
+			font-weight: 550;
+			min-width: 0;
+		}
+
+		#cfUsageModule .cf-ledger .k i {
+			width: 8px;
+			height: 8px;
+			border-radius: 50%;
+			flex: 0 0 8px;
+		}
+
+		#cfUsageModule .cf-ledger .k small {
+			font-weight: 400;
+			color: var(--cf-ink-2);
+			font-size: 11.5px;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		#cfUsageModule .cf-ledger .v {
+			font-size: 15px;
+			font-weight: 650;
+			color: var(--cf-ink);
+			text-align: right;
+			font-variant-numeric: tabular-nums;
+			font-feature-settings: "tnum";
+		}
+
+		#cfUsageModule .cf-ledger .s,
+		#cfUsageModule .cf-ledger .q {
+			font-size: 12px;
+			color: var(--cf-ink-2);
+			text-align: right;
+			font-variant-numeric: tabular-nums;
+			font-feature-settings: "tnum";
+		}
+
+		#cfUsageModule .cf-ledger .cf-left-value.is-danger {
+			color: var(--cf-red);
+		}
+
+		/* 重置信息条 */
+		#cfUsageModule .cf-reset {
+			margin-top: 16px;
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			flex-wrap: wrap;
+			padding: 11px 14px;
+			border-radius: 10px;
+			border: 1px solid rgba(217, 119, 6, 0.24);
+			border-left-width: 3px;
+			border-left-color: var(--cf-amber);
+			background: rgba(217, 119, 6, 0.06);
+		}
+
+		html.dark-mode #cfUsageModule .cf-reset {
+			border-color: rgba(251, 191, 36, 0.26);
+			border-left-color: var(--cf-amber);
+			background: rgba(251, 191, 36, 0.07);
+		}
+
+		#cfUsageModule .cf-reset .ic {
+			color: var(--cf-amber);
+			display: flex;
+			flex: 0 0 auto;
+		}
+
+		#cfUsageModule .cf-reset .ic svg {
+			width: 15px;
+			height: 15px;
+		}
+
+		#cfUsageModule .cf-reset .txt {
+			font-size: 12.5px;
+			color: var(--cf-ink-2);
+			line-height: 1.55;
+			min-width: 0;
+		}
+
+		#cfUsageModule .cf-reset .txt b {
+			color: var(--cf-ink);
+			font-weight: 650;
+		}
+
+		#cfUsageModule .cf-reset .cd {
+			font-variant-numeric: tabular-nums;
+			font-feature-settings: "tnum";
+			font-weight: 700;
+			color: var(--cf-amber);
+			letter-spacing: 0.02em;
+		}
+
+		#cfUsageModule .cf-reset .spacer {
+			margin-left: auto;
+		}
+
+		#cfUsageModule .cf-reset .stamp {
+			font-size: 11px;
+			color: var(--cf-ink-2);
+			font-variant-numeric: tabular-nums;
+			white-space: nowrap;
 			opacity: 0.85;
 		}
 
-		.cf-percentage-center {
-			position: absolute;
-			width: 100%;
-			height: 100%;
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			font-size: 13px;
-			font-weight: 700;
-			color: white;
-			text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+		/* 响应式：与真实页面 768px 断点对齐 */
+		@media (max-width: 768px) {
+			#cfUsageModule {
+				padding: 16px;
+				border-radius: 12px;
+			}
+
+			#cfUsageModule .module-title {
+				font-size: 17px;
+				line-height: 1.35;
+			}
+
+			#cfUsageModule .module-icon {
+				width: 30px;
+				height: 30px;
+				flex: 0 0 30px;
+				border-radius: 9px;
+			}
+
+			#cfUsageModule .module-icon svg {
+				width: 18px;
+				height: 18px;
+			}
+			/* 折叠箭头不跟着 768 降档：全站箭头只在 480 才缩小（18/5 → 16/3），
+			   这里若跟着缩，其在 481–768 区间会比相邻模块小一圈。 */
 		}
 
-		/* 信息提示框 */
-		.cf-info-box {
-			background: linear-gradient(135deg, rgba(249, 115, 22, 0.05) 0%, rgba(234, 179, 8, 0.05) 100%);
-			border: 1px solid rgba(249, 115, 22, 0.2);
-			border-radius: 8px;
-			padding: 14px;
-			margin-bottom: 0;
-			display: flex;
-			gap: 12px;
-			align-items: flex-start;
-		}
+		@media (max-width: 640px) {
 
-		.cf-info-icon {
-			font-size: 16px;
-			flex-shrink: 0;
-		}
+			/* 摘要换到第二行：标题行只留 图标 + 标题 + 箭头，避免中文标题被挤压折行 */
+			#cfUsageModule .module-title {
+				flex-wrap: wrap;
+			}
 
-		.cf-info-text {
-			font-size: 13px;
-			color: #6b7280;
-			line-height: 1.6;
-		}
+			#cfUsageModule .module-title .collapse-icon {
+				margin-left: auto;
+			}
 
-		.cf-info-text strong {
-			color: #1f2937;
-		}
+			#cfUsageModule .cf-head-meta {
+				flex: 1 0 100%;
+				margin-left: 0;
+				order: 4;
+				gap: 6px 8px;
+				justify-content: flex-start;
+				padding-top: 9px;
+				border-top: 1px solid var(--cf-line);
+				margin-top: 2px;
+			}
 
-		.cf-highlight {
-			color: #f59e0b !important;
-		}
+			#cfUsageModule .cf-head-pct {
+				font-size: 15px;
+			}
 
-		/* 倒计时数字样式 */
-		.countdown-numbers {
-			color: #f59e0b;
-			font-weight: bold;
-		}
+			#cfUsageModule .cf-head-left {
+				margin-left: auto;
+				padding: 3px 8px;
+				font-size: 11.5px;
+			}
 
-		/* 倒计时文字样式 */
-		.countdown-text {
-			color: #6b7280;
-		}
-
-		/* 响应式布局：桌面端隐藏换行符，移动端显示 */
-		@media (min-width: 768px) {
-			.cf-info-text br {
+			/* 摘要行已在正上方，「已用/配额」不再重复一次 */
+			#cfUsageModule .cf-hero-fig {
 				display: none;
 			}
 
-			.cf-info-text {
-				white-space: nowrap;
+			#cfUsageModule .cf-ledger li,
+			#cfUsageModule .cf-lhead {
+				grid-template-columns: minmax(0, 1fr) 96px 74px;
+				gap: 10px;
+			}
+
+			#cfUsageModule .cf-ledger li {
+				padding: 10px 2px;
+			}
+
+			#cfUsageModule .cf-ledger .q,
+			#cfUsageModule .cf-lhead span:nth-child(4) {
+				display: none;
+			}
+
+			#cfUsageModule .cf-ledger .k small {
+				display: none;
+			}
+
+			#cfUsageModule .cf-reset {
+				padding: 10px 12px;
+				gap: 8px;
+			}
+
+			#cfUsageModule .cf-reset .stamp {
+				display: none;
+			}
+
+			#cfUsageModule .cf-reset-extra {
+				display: none;
 			}
 		}
 
-		@media (max-width: 767px) {
-			.cf-info-text br {
-				display: block;
+		/* 极窄屏（≤380）：只留百分比与剩余，避免摘要折行 */
+		@media (max-width: 380px) {
+
+			#cfUsageModule .cf-head-nums,
+			#cfUsageModule .cf-head-rule {
+				display: none;
+			}
+		}
+
+		/* 480 档：跟随全局 480 断点的尺寸（#cfUsageModule 优先级高于 .module-*，必须显式降一档，
+		   否则本模块的图标/内边距会停在上面的 768 档，比相邻模块大一圈） */
+		@media (max-width: 480px) {
+
+			#cfUsageModule {
+				padding: 12px;
+				border-radius: 10px;
 			}
 
-			.cf-info-text {
-				white-space: normal;
+			#cfUsageModule .module-title {
+				font-size: 15px;
+			}
+
+			#cfUsageModule .module-icon {
+				width: 28px;
+				height: 28px;
+				flex: 0 0 28px;
+				border-radius: 8px;
+			}
+
+			#cfUsageModule .module-icon svg {
+				width: 17px;
+				height: 17px;
+			}
+
+			#cfUsageModule .module-title .collapse-icon {
+				width: 16px;
+				height: 16px;
+				padding: 3px;
 			}
 		}
 
-		/* ==================== 深色模式支持 ==================== */
+		@media (prefers-reduced-motion: reduce) {
 
-		html.dark-mode .cf-stats-card {
-			background: linear-gradient(135deg, rgba(59, 130, 246, 0.2) 0%, rgba(6, 182, 212, 0.2) 100%);
-			border-left-color: #3b82f6;
-		}
-
-		html.dark-mode .cf-stat-label {
-			color: var(--text-secondary);
-		}
-
-		html.dark-mode .cf-progress-title {
-			color: var(--text-primary);
-		}
-
-		html.dark-mode .cf-percentage-badge {
-			color: #fbbf24;
-			background: rgba(251, 191, 36, 0.1);
-		}
-
-		html.dark-mode .cf-progress-bar {
-			background: linear-gradient(90deg, #111827 0%, #0f172a 100%);
-		}
-
-		html.dark-mode .cf-percentage-center {
-			color: white;
-		}
-
-		html.dark-mode .cf-info-box {
-			background: linear-gradient(135deg, rgba(249, 115, 22, 0.1) 0%, rgba(234, 179, 8, 0.1) 100%);
-			border-color: rgba(249, 115, 22, 0.3);
-		}
-
-		html.dark-mode .cf-info-text {
-			color: var(--text-secondary);
-		}
-
-		html.dark-mode .cf-info-text strong {
-			color: var(--text-primary);
-		}
-
-		html.dark-mode .cf-highlight {
-			color: #fbbf24 !important;
-		}
-
-		/* 深色模式倒计时数字样式 */
-		html.dark-mode .countdown-numbers {
-			color: #fbbf24;
-			font-weight: bold;
-		}
-
-		/* 深色模式倒计时文字样式 */
-		html.dark-mode .countdown-text {
-			color: #9ca3af;
-		}
-
-		html.dark-mode .qrcode-container {
-			background: #808080;
+			#cfUsageModule .cf-strip i,
+			#cfUsageModule .cf-seg {
+				transition: none;
+			}
 		}
 
 		/* 网络信息卡片样式 */
@@ -12326,17 +16902,9 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			box-shadow: none !important;
 		}
 
-		html.low-performance-mode .cf-bar-segment {
+		html.low-performance-mode .cf-seg,
+		html.low-performance-mode .cf-strip i {
 			transition: none !important;
-		}
-
-		html.low-performance-mode .cf-bar-green,
-		html.low-performance-mode .cf-bar-blue {
-			box-shadow: none !important;
-		}
-
-		html.low-performance-mode .cf-percentage-center {
-			text-shadow: none !important;
 		}
 
 		/* 集中的小屏幕适配：保持桌面布局不变，仅降低平板和手机端的信息密度 */
@@ -12413,6 +16981,18 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				margin-bottom: 14px;
 				font-size: 17px;
 				line-height: 1.35;
+			}
+
+			.module-icon {
+				width: 30px;
+				height: 30px;
+				flex-basis: 30px;
+				border-radius: 9px;
+			}
+
+			.module-icon svg {
+				width: 18px;
+				height: 18px;
 			}
 
 			.module .form-group,
@@ -12557,46 +17137,8 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				font-size: 11px;
 			}
 
-			.cf-usage-wrapper {
-				padding: 14px 0 0;
-			}
-
-			.cf-stats-card {
-				padding: 14px;
-				margin-bottom: 14px;
-			}
-
-			.cf-stats-grid {
-				grid-template-columns: repeat(3, minmax(0, 1fr));
-				gap: 8px;
-			}
-
-			.cf-stat-label {
-				margin-bottom: 5px;
-				font-size: 10px;
-			}
-
-			.cf-stat-value {
-				font-size: 19px;
-			}
-
-			.cf-progress-bar {
-				height: 22px;
-			}
-
-			.cf-info-box {
-				gap: 8px;
-				padding: 10px;
-			}
-
-			.cf-info-text {
-				min-width: 0;
-				font-size: 11px;
-				line-height: 1.5;
-				white-space: normal;
-				word-break: break-word;
-				overflow-wrap: anywhere;
-			}
+			/* CF 使用统计模块（#cfUsageModule）的移动端规则随组件样式一起维护，
+			   见「CF 使用统计模块样式」区块内的 768 / 640 / 380 断点 */
 
 			.social-links {
 				flex-wrap: wrap;
@@ -12665,7 +17207,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				font-size: 20px;
 			}
 
-			#getMoreProxyIPModal .modal,
 			#exploreSocks5Modal .modal,
 			#exploreHTTPModal .modal,
 			#exploreHTTPSModal .modal {
@@ -12757,11 +17298,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				font-size: 12px;
 			}
 
-			.qrcode-container {
-				min-height: 260px;
-				margin: 18px 0;
-			}
-
 			.qrcode-container img,
 			.qrcode-container canvas {
 				max-width: 100%;
@@ -12812,6 +17348,18 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				gap: 6px;
 				margin-bottom: 11px;
 				font-size: 15px;
+			}
+
+			.module-icon {
+				width: 28px;
+				height: 28px;
+				flex-basis: 28px;
+				border-radius: 8px;
+			}
+
+			.module-icon svg {
+				width: 17px;
+				height: 17px;
 			}
 
 			.module-title .collapse-icon {
@@ -12882,24 +17430,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			.network-card,
 			.latency-card {
 				padding: 10px;
-			}
-
-			.cf-stats-card {
-				padding: 10px;
-				border-left-width: 3px;
-			}
-
-			.cf-stats-grid {
-				gap: 5px;
-			}
-
-			.cf-stat-label {
-				font-size: 9px;
-				text-transform: none;
-			}
-
-			.cf-stat-value {
-				font-size: 16px;
 			}
 
 			.social-links {
@@ -13057,6 +17587,2998 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				grid-template-columns: repeat(2, minmax(0, 1fr));
 			}
 		}
+
+		/* ===== 连接复用（XHTTP xmux 参数） ===== */
+		/* 复用模块原生 .form-group 网格（200px 标签列 + 1fr 内容列），让「启用」左沿与上下输入框对齐 */
+		.xmux-row-label {
+			white-space: nowrap;
+		}
+
+		.xmux-row-body {
+			align-items: center;
+			display: flex;
+			gap: 20px;
+			justify-content: space-between;
+			min-width: 0;
+		}
+
+		.xmux-row-body .checkbox-group {
+			align-items: center;
+			display: flex;
+			gap: 10px;
+			margin: 0;
+			white-space: nowrap;
+		}
+
+		.xmux-controls {
+			align-items: center;
+			display: flex;
+			flex-shrink: 0;
+			gap: 15px;
+			margin-left: auto;
+		}
+
+		.xmux-controls .btn {
+			flex-shrink: 0;
+			font-size: 14px;
+		}
+
+		/* 与「参数配置」同款的紫色主操作按钮 */
+		.btn-xmux-detail {
+			background: linear-gradient(135deg, #3b82f6 0, #2563eb 100%);
+			color: #fff;
+			box-shadow: 0 4px 15px rgba(139, 92, 246, .3);
+		}
+
+		.btn-xmux-detail::before {
+			content: '';
+			position: absolute;
+			top: 0;
+			left: -100%;
+			width: 100%;
+			height: 100%;
+			background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .3), transparent);
+			transition: left .5s ease;
+		}
+
+		.btn-xmux-detail:hover::before {
+			left: 100%;
+		}
+
+		.btn-xmux-detail:hover {
+			transform: translateY(-2px);
+			box-shadow: 0 6px 25px rgba(139, 92, 246, .5);
+		}
+
+		.btn-xmux-detail:active {
+			transform: translateY(0);
+			box-shadow: 0 2px 10px rgba(139, 92, 246, .3);
+		}
+
+		.xmux-modal {
+			--xmux-accent: #2563eb;
+			--xmux-accent-soft: rgba(37, 99, 235, 0.28);
+			--xmux-line: #e5e7eb;
+			--xmux-surface: #f8fafc;
+			--xmux-surface-raised: #ffffff;
+			--xmux-ink: #111827;
+			--xmux-ink-soft: #4b5563;
+			--xmux-ink-muted: #6b7280;
+			--xmux-warn-bg: #fffbeb;
+			--xmux-warn-line: #fbbf24;
+			--xmux-warn-ink: #92400e;
+			max-width: min(760px, calc(100vw - 24px));
+			width: min(720px, 95vw);
+			max-height: calc(100vh - 40px);
+			overflow-y: auto;
+			text-align: left;
+		}
+
+		html.dark-mode .xmux-modal {
+			--xmux-line: #34343a;
+			--xmux-surface: #1f1f23;
+			--xmux-surface-raised: #2a2a30;
+			--xmux-ink: #f4f4f5;
+			--xmux-ink-soft: #d4d4d8;
+			--xmux-ink-muted: #a1a1aa;
+			--xmux-warn-bg: #2c2213;
+			--xmux-warn-line: #7c5416;
+			--xmux-warn-ink: #fbbf24;
+		}
+
+		.xmux-modal-title {
+			margin: 0 0 6px;
+			color: var(--xmux-ink);
+			font-size: 19px;
+			font-weight: 700;
+		}
+
+		.xmux-modal-subtitle {
+			margin: 0 0 14px;
+			color: var(--xmux-ink-muted);
+			font-size: 12.5px;
+			line-height: 1.6;
+		}
+
+		.xmux-intro {
+			margin: 0 0 16px;
+			padding: 10px 12px;
+			border: 1px solid var(--xmux-warn-line);
+			border-radius: 10px;
+			background: var(--xmux-warn-bg);
+			color: var(--xmux-warn-ink);
+			font-size: 12px;
+			line-height: 1.7;
+		}
+
+		.xmux-intro a {
+			color: inherit;
+			font-weight: 600;
+			text-decoration: underline;
+			text-underline-offset: 2px;
+		}
+
+		.xmux-intro a:hover {
+			opacity: .78;
+		}
+
+		.xmux-intro strong {
+			font-weight: 700;
+		}
+
+		.xmux-grid {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 12px;
+		}
+
+		.xmux-field {
+			display: flex;
+			flex-direction: column;
+			gap: 8px;
+			padding: 12px 14px;
+			border: 1px solid var(--xmux-line);
+			border-radius: 12px;
+			background: var(--xmux-surface);
+			transition: border-color 0.2s ease, box-shadow 0.2s ease;
+		}
+
+		.xmux-field-head {
+			align-items: center;
+			display: flex;
+			flex-wrap: wrap;
+			gap: 8px;
+		}
+
+		.xmux-field-name {
+			color: var(--xmux-ink);
+			font-size: 13.5px;
+			font-weight: 700;
+			letter-spacing: .2px;
+		}
+
+		.xmux-field-key {
+			padding: 2px 7px;
+			border: 1px solid var(--xmux-line);
+			border-radius: 999px;
+			background: var(--xmux-surface-raised);
+			color: var(--xmux-ink-muted);
+			font-family: 'Fira Code', 'Monaco', monospace;
+			font-size: 10.5px;
+			font-weight: 600;
+			letter-spacing: 0;
+			white-space: nowrap;
+		}
+
+		.xmux-field input {
+			width: 100%;
+			padding: 9px 11px;
+			border: 1px solid var(--xmux-line);
+			border-radius: 8px;
+			background: var(--xmux-surface-raised);
+			color: var(--xmux-ink);
+			font-family: inherit;
+			font-size: 14px;
+			font-weight: 600;
+			box-sizing: border-box;
+			transition: border-color 0.2s ease, box-shadow 0.2s ease;
+		}
+
+		.xmux-field input:focus {
+			outline: 0;
+			border-color: var(--xmux-accent);
+			box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.16);
+		}
+
+		.xmux-field input:disabled {
+			cursor: not-allowed;
+			opacity: 0.6;
+		}
+
+		.xmux-field-desc {
+			margin: 0;
+			color: var(--xmux-ink-muted);
+			font-size: 12px;
+			line-height: 1.55;
+		}
+
+		.xmux-field-error {
+			display: none;
+			margin: 0;
+			color: #dc2626;
+			font-size: 11.5px;
+			line-height: 1.5;
+		}
+
+		.xmux-field.is-invalid .xmux-field-error {
+			display: block;
+		}
+
+		.xmux-field.is-invalid input {
+			border-color: #ef4444;
+			box-shadow: 0 0 0 3px rgba(239, 68, 68, .14);
+		}
+
+		html.dark-mode .xmux-field-error {
+			color: #f87171;
+		}
+
+		.xmux-field.is-conflict {
+			border-color: var(--xmux-accent);
+			animation: xmuxConflictFlash 0.9s ease-out;
+		}
+
+		@keyframes xmuxConflictFlash {
+			0% {
+				box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.65);
+			}
+
+			45% {
+				box-shadow: 0 0 0 4px var(--xmux-accent-soft);
+			}
+
+			100% {
+				box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+			}
+		}
+
+		.xmux-buttons {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			justify-content: space-between;
+			margin-top: 20px;
+		}
+
+		.xmux-buttons .btn {
+			flex: 0 0 auto;
+			min-height: 38px;
+			padding: 0 16px;
+			font-size: 13.5px;
+			line-height: 1;
+		}
+
+		.xmux-btn-group {
+			display: flex;
+			gap: 10px;
+			margin-left: auto;
+		}
+
+		@media (max-width: 640px) {
+			.xmux-grid {
+				grid-template-columns: minmax(0, 1fr);
+			}
+
+			.xmux-modal {
+				padding: 22px 16px;
+			}
+
+			.xmux-buttons {
+				align-items: stretch;
+				flex-direction: column;
+			}
+
+			.xmux-buttons .btn {
+				width: 100%;
+			}
+
+			.xmux-btn-group {
+				margin-left: 0;
+			}
+
+			.xmux-btn-group .btn {
+				flex: 1;
+				width: auto;
+			}
+		}
+
+		/* ==================== 节点配置向导 ==================== */
+		/* 视觉规范：admin/_design/node-config-wizard-v2.html（组件前缀 nw-）
+		   色值全部沿用页面既有 token，不新增 CSS 变量：
+		   品牌渐变 #14b8a6 → #2563eb、品牌文字 #c2410c、浅橙底 #fff7ed、描边 #e5e7eb、
+		   正文 #1f2937、次级 #667085、深色面板 rgba(39,39,39,.95) / 描边 #333 */
+
+		/* ---------- 右下角浮动入口（双功能：配置向导 + 常见问题） ---------- */
+		/* 结构：.nw-fabwrap（负责定位） > [ .nw-fab-menu（绝对定位，不占布局）, .nw-fab（负责视觉） ]
+		   拖拽 / 位置记忆 / 边界钳制的目标都是 wrap，按钮只画外观（详见文件末尾的新增样式块）。
+		   仅在任一份数据拉取成功后出现：display:none → .show
+		   任何尺寸测量都必须发生在 .show 之后（display:none 时量不到） */
+		.nw-fab {
+			position: relative;
+			display: flex;
+			width: 100%;
+			align-items: center;
+			/* 11 而不是 9：右下角徽标会外溢 3px，再留 8px 才不会贴住副标题 */
+			gap: 11px;
+			height: 52px;
+			padding: 7px 11px 7px 7px;
+			border: 0;
+			border-radius: 16px;
+			background: linear-gradient(135deg, #14b8a6 0, #2563eb 100%);
+			color: #fff;
+			font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+			cursor: grab;
+			box-shadow: 0 12px 28px rgba(37, 99, 235, .34), 0 2px 6px rgba(16, 24, 40, .14);
+			transition: transform .2s cubic-bezier(.22, 1, .36, 1), box-shadow .2s cubic-bezier(.22, 1, .36, 1),
+				opacity .2s cubic-bezier(.22, 1, .36, 1);
+			/* 拖拽定位：鼠标按下即可拖，触摸/笔长按进入拖拽；屏蔽文本选中与移动端长按系统菜单 */
+			touch-action: none;
+			user-select: none;
+			-webkit-user-select: none;
+			-webkit-touch-callout: none;
+			/* 拖到贴近右边缘时 left 固定，固定定位的 width:auto 会退化成 shrink-to-fit 把文字挤成多行，
+			   nowrap 让 min-content = 整行宽度，按钮尺寸才不会被拖拽位置改变 */
+			white-space: nowrap;
+		}
+
+		/* 顶部高光：避免大面积纯渐变显得平 */
+		.nw-fab::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			pointer-events: none;
+			background: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 46%);
+		}
+
+		/* 入场动画挂在按钮上（wrap 只做 display 切换）：
+		   放在这里而不是文件末尾，是为了让后面的 .nw-fabwrap.is-dragging 规则能盖掉它 */
+		.nw-fabwrap.show .nw-fab {
+			animation: nwFabIn .32s cubic-bezier(.22, 1, .36, 1) both;
+		}
+
+		/* 图标球右下角的问号徽标：暗示这里不止一个功能（唯一的「附加信息」，不再画拖拽把手） */
+		.nw-fab-badge {
+			position: absolute;
+			right: -3px;
+			bottom: -3px;
+			z-index: 1;
+			width: 15px;
+			height: 15px;
+			border-radius: 50%;
+			background: #fff;
+			color: #2563eb;
+			font-size: 10px;
+			font-weight: 900;
+			line-height: 15px;
+			text-align: center;
+			box-shadow: 0 2px 5px rgba(16, 24, 40, .22);
+		}
+
+		.nw-fab-orb {
+			position: relative;
+			width: 36px;
+			height: 36px;
+			flex: 0 0 36px;
+			border-radius: 11px;
+			display: grid;
+			place-items: center;
+			background: rgba(255, 255, 255, .18);
+			box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
+		}
+
+		.nw-fab-orb svg {
+			width: 20px;
+			height: 20px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 1.9;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.nw-fab-txt {
+			display: grid;
+			gap: 3px;
+			flex: 1 1 auto;
+			min-width: 0;
+			text-align: left;
+			line-height: 1.2;
+		}
+
+		.nw-fab-txt b {
+			font-size: 13px;
+			font-weight: 700;
+			letter-spacing: .3px;
+		}
+
+		/* 主次靠字重和字号区分，不靠压透明度：11px 再降到 80% 白，橙底上就看不清了 */
+		.nw-fab-txt i {
+			font-style: normal;
+			font-size: 11px;
+			font-weight: 500;
+			color: rgba(255, 255, 255, .92);
+			letter-spacing: .3px;
+		}
+
+		/* 内容区与操作区之间的发丝线：右侧的箭头才像「控件」而不是漂浮物 */
+		.nw-fab-sep {
+			flex: 0 0 1px;
+			width: 1px;
+			height: 20px;
+			border-radius: 1px;
+			background: rgba(255, 255, 255, .22);
+			margin: 0 1px;
+		}
+
+		.nw-fab-caret {
+			display: grid;
+			place-items: center;
+			width: 15px;
+			height: 15px;
+			flex: 0 0 15px;
+			opacity: .82;
+			transition: transform .22s cubic-bezier(.22, 1, .36, 1), opacity .18s;
+		}
+
+		.nw-fab:hover .nw-fab-caret {
+			opacity: 1;
+		}
+
+		.nw-fab-caret svg {
+			display: block;
+			width: 15px;
+			height: 15px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2.2;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		/* 展开时箭头翻上来（180°），与菜单的展开方向一致 */
+		.nw-fabwrap.is-open .nw-fab-caret {
+			transform: rotate(180deg);
+		}
+
+		.nw-fabwrap.is-open .nw-fab {
+			transform: translateY(-1px);
+			box-shadow: 0 18px 38px rgba(37, 99, 235, .42), 0 3px 8px rgba(16, 24, 40, .16);
+		}
+
+		.nw-fab:hover {
+			transform: translateY(-2px);
+			box-shadow: 0 16px 34px rgba(37, 99, 235, .46), 0 3px 8px rgba(16, 24, 40, .16);
+		}
+
+		.nw-fab:active {
+			transform: translateY(0);
+		}
+
+		.nw-fab:focus-visible {
+			outline: 0;
+			box-shadow: 0 0 0 3px #fff, 0 0 0 6px rgba(37, 99, 235, .55), 0 12px 28px rgba(37, 99, 235, .34);
+		}
+
+		/* 拖拽态：位置改由 wrap 的 inline left/top 接管，这里的 transform 只做视觉放大。
+		   animation:none 是必需的：.nw-fabwrap.show .nw-fab 的 nwFabIn 带 fill-mode:both，
+		   动画层优先级高于普通声明，不清掉的话 scale 会被动画残留的 transform 覆盖 */
+		.nw-fabwrap.is-dragging {
+			cursor: grabbing;
+		}
+
+		.nw-fabwrap.is-dragging .nw-fab {
+			transform: scale(1.035);
+			box-shadow: 0 20px 40px rgba(37, 99, 235, .5);
+			cursor: grabbing;
+			transition: none;
+			animation: none;
+		}
+
+		/* 拖拽中不要叠加 hover 的 translateY 位移 */
+		.nw-fabwrap.is-dragging .nw-fab:hover {
+			transform: scale(1.035);
+		}
+
+		/* 越界自愈：240ms 滑回默认右下角（clampFabToViewport 临时把类加在 wrap 上） */
+		.nw-fabwrap.is-snapping {
+			transition: left .24s cubic-bezier(.22, 1, .36, 1), top .24s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		@keyframes nwFabIn {
+			from {
+				opacity: 0;
+				transform: translateY(16px) scale(.94);
+			}
+
+			to {
+				opacity: 1;
+				transform: translateY(0) scale(1);
+			}
+		}
+
+		/* ---------- 弹窗外壳：头部 / 进度条 / 正文 / 底部 三段式 ---------- */
+		#nodeConfigWizardModal {
+			padding: 20px;
+		}
+
+		#nodeConfigConfirmModal {
+			padding: 20px;
+		}
+
+		.nw-shell {
+			position: relative;
+			display: flex;
+			flex-direction: column;
+			width: 100%;
+			max-width: 600px;
+			max-height: 88vh;
+			overflow: hidden;
+			background: #fff;
+			border: 1px solid #e5e7eb;
+			border-radius: 18px;
+			box-shadow: 0 22px 56px rgba(16, 24, 40, .16);
+			color: #1f2937;
+			text-align: left;
+			animation: nwPop .26s cubic-bezier(.22, 1, .36, 1) both;
+		}
+
+		.nw-head {
+			position: relative;
+			display: flex;
+			align-items: flex-start;
+			gap: 12px;
+			flex: 0 0 auto;
+			padding: 18px 20px 14px;
+		}
+
+		.nw-mark {
+			width: 38px;
+			height: 38px;
+			flex: 0 0 38px;
+			border-radius: 11px;
+			display: grid;
+			place-items: center;
+			background: #fff7ed;
+			border: 1px solid #fed7aa;
+			color: #c2410c;
+		}
+
+		.nw-mark svg {
+			width: 20px;
+			height: 20px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 1.9;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.nw-hd-txt {
+			min-width: 0;
+			flex: 1;
+		}
+
+		.nw-hd-txt h3 {
+			margin: 0;
+			font-size: 16.5px;
+			font-weight: 800;
+			line-height: 1.4;
+			letter-spacing: .2px;
+			color: #0f172a;
+		}
+
+		.nw-hd-txt p {
+			margin: 4px 0 0;
+			font-size: 12px;
+			line-height: 1.65;
+			color: #667085;
+		}
+
+		.nw-x {
+			flex: 0 0 auto;
+			width: 30px;
+			height: 30px;
+			margin: -2px -4px 0 0;
+			display: grid;
+			place-items: center;
+			border: 0;
+			border-radius: 9px;
+			background: transparent;
+			color: #98a2b3;
+			font-family: inherit;
+			font-size: 20px;
+			line-height: 1;
+			cursor: pointer;
+			transition: .16s ease;
+		}
+
+		.nw-x:hover {
+			background: #f1f5f9;
+			color: #1f2937;
+		}
+
+		.nw-x:focus-visible {
+			outline: 2px solid #2563eb;
+			outline-offset: 2px;
+		}
+
+		.nw-prog {
+			position: relative;
+			flex: 0 0 auto;
+			height: 3px;
+			overflow: hidden;
+			background: #f1f5f9;
+		}
+
+		.nw-prog i {
+			position: absolute;
+			left: 0;
+			top: 0;
+			bottom: 0;
+			width: 18%;
+			background: linear-gradient(135deg, #14b8a6 0, #2563eb 100%);
+			border-radius: 0 3px 3px 0;
+			transition: width .32s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		/* 正文是唯一滚动区：靠 display:grid + gap 排间距。
+		   所以 JS 里显隐必须写 display:'grid'，写成 'block' 会让 gap 全部失效、块与块贴死 */
+		.nw-body {
+			display: grid;
+			gap: 16px;
+			flex: 1 1 auto;
+			min-height: 0;
+			padding: 16px 20px 18px;
+			overflow-y: auto;
+			overscroll-behavior: contain;
+		}
+
+		/* 列表可滚动时底部渐隐，提示「下面还有」 */
+		.nw-body.can-scroll {
+			-webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent);
+			mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent);
+		}
+
+		.nw-foot {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			flex: 0 0 auto;
+			padding: 14px 20px;
+			border-top: 1px solid #e5e7eb;
+			background: #fff;
+		}
+
+		.nw-grow {
+			flex: 1;
+			min-width: 0;
+		}
+
+		/* 按钮：圆角 12px 与后台 .btn 一致 */
+		.nw-btn {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 7px;
+			height: 40px;
+			padding: 0 18px;
+			border: 0;
+			border-radius: 12px;
+			font-family: inherit;
+			font-size: 13px;
+			font-weight: 700;
+			letter-spacing: .3px;
+			cursor: pointer;
+			transition: .2s cubic-bezier(.22, 1, .36, 1);
+			white-space: nowrap;
+		}
+
+		.nw-btn-primary {
+			background: linear-gradient(135deg, #14b8a6 0, #2563eb 100%);
+			color: #fff;
+			box-shadow: 0 6px 16px rgba(37, 99, 235, .28);
+		}
+
+		.nw-btn-primary:hover:not(:disabled) {
+			transform: translateY(-1px);
+			box-shadow: 0 10px 22px rgba(37, 99, 235, .36);
+		}
+
+		.nw-btn-primary:active:not(:disabled) {
+			transform: translateY(0);
+		}
+
+		.nw-btn-primary:disabled {
+			background: #f1f5f9;
+			color: #98a2b3;
+			box-shadow: none;
+			cursor: not-allowed;
+		}
+
+		.nw-btn-ghost {
+			background: #f1f5f9;
+			color: #667085;
+		}
+
+		.nw-btn-ghost:hover {
+			background: #ffedd5;
+			color: #c2410c;
+		}
+
+		.nw-btn-text {
+			background: transparent;
+			color: #667085;
+			padding: 0 10px;
+		}
+
+		.nw-btn-text:hover {
+			color: #c2410c;
+			background: #fff7ed;
+		}
+
+		.nw-btn-sm {
+			height: 32px;
+			padding: 0 13px;
+			font-size: 12px;
+			border-radius: 10px;
+		}
+
+		.nw-btn:focus-visible {
+			outline: 2px solid #2563eb;
+			outline-offset: 2px;
+		}
+
+		.nw-spin {
+			width: 13px;
+			height: 13px;
+			flex: 0 0 13px;
+			border-radius: 50%;
+			border: 2px solid rgba(255, 255, 255, .45);
+			border-top-color: #fff;
+			animation: nwSpin .7s linear infinite;
+		}
+
+		/* 浅色底上的旋转圈：品牌橙描边 */
+		.nw-spin-brand {
+			border-color: rgba(37, 99, 235, .3);
+			border-top-color: currentColor;
+		}
+
+		@keyframes nwSpin {
+			to {
+				transform: rotate(360deg);
+			}
+		}
+
+		/* ---------- 问题块 ---------- */
+		.nw-q {
+			position: relative;
+			display: grid;
+			gap: 10px;
+		}
+
+		.nw-q-head {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+		}
+
+		.nw-q-num {
+			flex: 0 0 auto;
+			padding: 2px 6px;
+			border-radius: 6px;
+			background: #fff7ed;
+			border: 1px solid #fed7aa;
+			color: #c2410c;
+			font-family: 'Fira Code', 'Consolas', monospace;
+			font-size: 10.5px;
+			font-weight: 700;
+		}
+
+		.nw-q-head b {
+			flex: 1;
+			min-width: 0;
+			font-size: 13px;
+			font-weight: 700;
+			color: #0f172a;
+		}
+
+		.nw-q-hint {
+			flex: 0 0 auto;
+			font-size: 10.5px;
+			font-weight: 600;
+			color: #98a2b3;
+			white-space: nowrap;
+		}
+
+		.nw-q-hint.is-req {
+			color: #c2410c;
+		}
+
+		/* Q1 二选一卡片：label 包原生 radio，点击与键盘都走浏览器默认行为 */
+		.nw-choices {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 10px;
+		}
+
+		.nw-choice {
+			position: relative;
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			padding: 11px 12px;
+			border: 1px solid #e5e7eb;
+			border-radius: 12px;
+			background: #fff;
+			color: #1f2937;
+			font-family: inherit;
+			text-align: left;
+			cursor: pointer;
+			user-select: none;
+			transition: .18s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		.nw-choice:hover {
+			border-color: #fed7aa;
+			background: #fff7ed;
+		}
+
+		.nw-choice:focus-within {
+			outline: 2px solid #2563eb;
+			outline-offset: 2px;
+		}
+
+		.nw-choice-ic {
+			width: 30px;
+			height: 30px;
+			flex: 0 0 30px;
+			border-radius: 9px;
+			display: grid;
+			place-items: center;
+			background: #f1f5f9;
+			color: #667085;
+			transition: .18s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		.nw-choice-ic svg {
+			width: 16px;
+			height: 16px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 1.8;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.nw-choice-txt {
+			display: grid;
+			gap: 1px;
+			min-width: 0;
+		}
+
+		.nw-choice-txt b {
+			font-size: 12.5px;
+			font-weight: 700;
+			color: #0f172a;
+			letter-spacing: .2px;
+		}
+
+		.nw-choice-txt span {
+			font-size: 10.5px;
+			color: #98a2b3;
+		}
+
+		.nw-choice-check {
+			position: absolute;
+			top: 9px;
+			right: 9px;
+			width: 15px;
+			height: 15px;
+			border-radius: 50%;
+			border: 1.5px solid #e5e7eb;
+			background: #fff;
+			display: grid;
+			place-items: center;
+			transition: .18s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		.nw-choice-check svg {
+			width: 9px;
+			height: 9px;
+			fill: none;
+			stroke: #fff;
+			stroke-width: 3;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+			opacity: 0;
+			transition: .18s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		.nw-choice[aria-checked="true"] {
+			border-color: #2563eb;
+			background: #fff7ed;
+			box-shadow: 0 0 0 3px rgba(37, 99, 235, .1);
+		}
+
+		.nw-choice[aria-checked="true"] .nw-choice-ic {
+			background: linear-gradient(135deg, #14b8a6 0, #2563eb 100%);
+			color: #fff;
+		}
+
+		.nw-choice[aria-checked="true"] .nw-choice-txt b {
+			color: #c2410c;
+		}
+
+		.nw-choice[aria-checked="true"] .nw-choice-check {
+			background: #2563eb;
+			border-color: #2563eb;
+		}
+
+		.nw-choice[aria-checked="true"] .nw-choice-check svg {
+			opacity: 1;
+		}
+
+		/* Q2 / Q3：否 / 是 分段控件（真实状态仍由隐藏的原生 checkbox 承载） */
+		.nw-seg {
+			flex: 0 0 auto;
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 3px;
+			width: 190px;
+			max-width: 100%;
+			padding: 3px;
+			border-radius: 11px;
+			background: #f1f5f9;
+			border: 1px solid #e5e7eb;
+		}
+
+		.nw-seg-btn {
+			position: relative;
+			height: 28px;
+			border: 0;
+			border-radius: 8px;
+			background: transparent;
+			font-family: inherit;
+			font-size: 12px;
+			font-weight: 700;
+			color: #667085;
+			cursor: pointer;
+			transition: .16s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		/* 视觉 28px，命中区上下外扩到 44px（触控下限） */
+		.nw-seg-btn::before {
+			content: '';
+			position: absolute;
+			inset: -8px 0;
+		}
+
+		.nw-seg-btn:hover {
+			color: #1f2937;
+		}
+
+		.nw-seg-btn[aria-pressed="true"] {
+			background: #fff;
+			color: #c2410c;
+			box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+		}
+
+		.nw-seg-btn:focus-visible {
+			outline: 2px solid #2563eb;
+			outline-offset: 1px;
+		}
+
+		.nw-yn-row {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			flex-wrap: wrap;
+			gap: 12px;
+		}
+
+		.nw-yn-row > p {
+			flex: 1;
+			min-width: 150px;
+			margin: 0 0 0 36px;
+			font-size: 11.5px;
+			line-height: 1.6;
+			color: #98a2b3;
+		}
+
+		/* Q3 条件题：0fr → 1fr 做高度过渡，不再整块突然插入把按钮顶走 */
+		.nw-q.is-conditional {
+			display: grid;
+			grid-template-rows: 0fr;
+			gap: 0;
+			margin-top: -16px;
+			opacity: 0;
+			pointer-events: none;
+			transition: grid-template-rows .3s cubic-bezier(.22, 1, .36, 1), opacity .24s cubic-bezier(.22, 1, .36, 1),
+				margin .3s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		.nw-q.is-conditional > div {
+			min-height: 0;
+			overflow: hidden;
+		}
+
+		.nw-q.is-conditional.is-shown {
+			grid-template-rows: 1fr;
+			margin-top: 0;
+			opacity: 1;
+			pointer-events: auto;
+		}
+
+		/* 说明行 */
+		.nw-note {
+			display: flex;
+			align-items: flex-start;
+			gap: 7px;
+			padding: 8px 10px;
+			border-radius: 9px;
+			background: #f8fafc;
+			border: 1px solid #eef2f6;
+			font-size: 11px;
+			line-height: 1.65;
+			color: #667085;
+		}
+
+		.nw-note svg {
+			width: 13px;
+			height: 13px;
+			flex: 0 0 13px;
+			margin-top: 1px;
+			fill: none;
+			stroke: #98a2b3;
+			stroke-width: 1.9;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		/* ---------- 结果区 ---------- */
+		.nw-res-head {
+			display: flex;
+			align-items: flex-start;
+			justify-content: space-between;
+			gap: 12px;
+		}
+
+		.nw-res-title {
+			display: flex;
+			align-items: center;
+			gap: 7px;
+			margin: 0;
+			font-size: 14px;
+			font-weight: 800;
+			line-height: 1.4;
+			color: #0f172a;
+		}
+
+		.nw-res-title em {
+			flex: 0 0 auto;
+			padding: 1px 6px;
+			border-radius: 6px;
+			background: #fff7ed;
+			border: 1px solid #fed7aa;
+			color: #c2410c;
+			font-family: 'Fira Code', 'Consolas', monospace;
+			font-size: 10.5px;
+			font-style: normal;
+			font-weight: 700;
+		}
+
+		.nw-res-title em:empty {
+			display: none;
+		}
+
+		.nw-res-sub {
+			margin: 3px 0 0;
+			font-size: 11px;
+			color: #98a2b3;
+		}
+
+		.nw-chip-back {
+			flex: 0 0 auto;
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			height: 28px;
+			padding: 0 11px;
+			border: 1px solid #e5e7eb;
+			border-radius: 999px;
+			background: #fff;
+			color: #667085;
+			font-family: inherit;
+			font-size: 11.5px;
+			font-weight: 700;
+			cursor: pointer;
+			white-space: nowrap;
+			transition: .16s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		.nw-chip-back:hover {
+			border-color: #fed7aa;
+			color: #c2410c;
+			background: #fff7ed;
+		}
+
+		.nw-chip-back svg {
+			width: 12px;
+			height: 12px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2.4;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.nw-chip-back:focus-visible {
+			outline: 2px solid #2563eb;
+			outline-offset: 2px;
+		}
+
+		/* 状态条四态：loading / ready(is-ok) / empty / error */
+		.nw-status {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			padding: 9px 11px;
+			border-radius: 10px;
+			font-size: 11.5px;
+			line-height: 1.6;
+			background: #f8fafc;
+			border: 1px solid #eef2f6;
+			color: #667085;
+		}
+
+		.nw-status svg {
+			width: 14px;
+			height: 14px;
+			flex: 0 0 14px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2.2;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.nw-status > span {
+			min-width: 0;
+		}
+
+		.nw-status.is-loading {
+			background: #fff7ed;
+			border-color: #fed7aa;
+			color: #c2410c;
+		}
+
+		.nw-status.is-ok {
+			background: rgba(16, 185, 129, .08);
+			border-color: #a7f3d0;
+			color: #047857;
+		}
+
+		.nw-status.is-empty {
+			background: #fffbeb;
+			border-color: #fde68a;
+			color: #92400e;
+		}
+
+		.nw-status.is-error {
+			background: #fef2f2;
+			border-color: #fecaca;
+			color: #b91c1c;
+		}
+
+		/* 空状态时不要占掉 grid 的一行间距 */
+		.nw-status:empty {
+			display: none;
+		}
+
+		.nw-list {
+			display: grid;
+			gap: 8px;
+		}
+
+		.nw-tpl {
+			position: relative;
+			display: block;
+			width: 100%;
+			padding: 11px 34px 11px 12px;
+			border: 1px solid #e5e7eb;
+			border-radius: 12px;
+			background: #fff;
+			font-family: inherit;
+			color: #1f2937;
+			text-align: left;
+			cursor: pointer;
+			transition: .18s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		.nw-tpl:hover {
+			border-color: #fed7aa;
+			background: #fff7ed;
+			box-shadow: 0 6px 18px rgba(37, 99, 235, .12);
+		}
+
+		.nw-tpl:focus-visible {
+			outline: 2px solid #2563eb;
+			outline-offset: 2px;
+		}
+
+		.nw-tpl-top {
+			display: flex;
+			align-items: center;
+			flex-wrap: wrap;
+			gap: 7px;
+		}
+
+		.nw-tpl-name {
+			font-size: 12.5px;
+			font-weight: 700;
+			color: #0f172a;
+			letter-spacing: .1px;
+		}
+
+		.nw-tpl-id {
+			margin-left: auto;
+			font-family: 'Fira Code', 'Consolas', monospace;
+			font-size: 10.5px;
+			font-weight: 700;
+			color: #98a2b3;
+		}
+
+		/* 主观评分：四项固定 2×2 栅格，跨卡片对齐；右侧综合分为四项均值，列表按它从高到低排 */
+		.nw-rating {
+			display: flex;
+			gap: 10px;
+			margin-top: 6px;
+			padding: 7px 9px;
+			border: 1px solid #eef2f6;
+			border-radius: 9px;
+			background: #f8fafc;
+		}
+
+		.nw-rating-dims {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 5px 18px;
+			flex: 1;
+			min-width: 0;
+		}
+
+		.nw-dim {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			min-width: 0;
+			--nw-bar: linear-gradient(90deg, #14b8a6 0, #2563eb 100%);
+		}
+
+		.nw-dim > i {
+			flex: 0 0 24px;
+			font-style: normal;
+			font-size: 10.5px;
+			font-weight: 700;
+			letter-spacing: .2px;
+			color: #667085;
+		}
+
+		.nw-dim-track {
+			flex: 1;
+			min-width: 0;
+			height: 5px;
+			border-radius: 99px;
+			overflow: hidden;
+			background: #e8edf3;
+		}
+
+		.nw-dim-track > b {
+			display: block;
+			height: 100%;
+			border-radius: 99px;
+			background: var(--nw-bar);
+		}
+
+		.nw-dim > em {
+			flex: 0 0 22px;
+			font-style: normal;
+			font-family: 'Fira Code', 'Consolas', monospace;
+			font-size: 10px;
+			font-weight: 700;
+			text-align: right;
+			color: #475467;
+		}
+
+		/* 分档：>=4 绿 / >=3 琥珀 / <3 红；缺失维度只显示「—」不画条 */
+		.nw-dim[data-lv="hi"] {
+			--nw-bar: linear-gradient(90deg, #34d399, #10b981);
+		}
+
+		.nw-dim[data-lv="hi"] > em {
+			color: #047857;
+		}
+
+		.nw-dim[data-lv="mid"] {
+			--nw-bar: linear-gradient(90deg, #fbbf24, #f59e0b);
+		}
+
+		.nw-dim[data-lv="mid"] > em {
+			color: #b45309;
+		}
+
+		.nw-dim[data-lv="lo"] {
+			--nw-bar: linear-gradient(90deg, #f87171, #ef4444);
+		}
+
+		.nw-dim[data-lv="lo"] > em {
+			color: #b91c1c;
+		}
+
+		.nw-dim[data-lv="na"] > em {
+			color: #98a2b3;
+		}
+
+		.nw-rating-overall {
+			flex: 0 0 56px;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 1px;
+			padding-left: 8px;
+			border-left: 1px solid #e5e7eb;
+		}
+
+		.nw-rating-overall > i {
+			font-style: normal;
+			font-size: 9.5px;
+			font-weight: 700;
+			letter-spacing: .5px;
+			color: #667085;
+		}
+
+		.nw-rating-overall > b {
+			font-family: 'Fira Code', 'Consolas', monospace;
+			font-size: 16px;
+			font-weight: 800;
+			line-height: 1.1;
+			color: #b45309;
+		}
+
+		/* 旧数据只有单个数字时：不画维度，综合分横排 */
+		.nw-rating.is-solo .nw-rating-overall {
+			flex: 0 0 auto;
+			flex-direction: row;
+			align-items: baseline;
+			gap: 6px;
+			padding-left: 0;
+			border-left: 0;
+		}
+
+		.nw-rating.is-solo .nw-rating-overall > b {
+			font-size: 13px;
+		}
+
+		.nw-tpl-desc {
+			display: block;
+			margin: 4px 0 0;
+			font-size: 11.5px;
+			line-height: 1.5;
+			color: #667085;
+		}
+
+		.nw-tags {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 5px;
+			margin-top: 7px;
+		}
+
+		.nw-tag {
+			padding: 1px 6px;
+			border-radius: 5px;
+			background: #f1f5f9;
+			color: #667085;
+			font-size: 9.5px;
+			font-weight: 700;
+			letter-spacing: .2px;
+		}
+
+		.nw-go {
+			position: absolute;
+			right: 11px;
+			top: 50%;
+			width: 18px;
+			height: 18px;
+			color: #98a2b3;
+			transform: translateY(-50%);
+			transition: .18s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		.nw-go svg {
+			width: 18px;
+			height: 18px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.nw-tpl:hover .nw-go {
+			color: #c2410c;
+			transform: translateY(-50%) translateX(2px);
+		}
+
+		/* 骨架屏（加载态），避免结果区一片空白导致高度突然跳变 */
+		.nw-skel {
+			display: grid;
+			gap: 8px;
+		}
+
+		.nw-skel-card {
+			display: grid;
+			gap: 8px;
+			padding: 12px;
+			border: 1px solid #eef2f6;
+			border-radius: 12px;
+			background: #fff;
+		}
+
+		.nw-sk {
+			position: relative;
+			height: 9px;
+			border-radius: 99px;
+			overflow: hidden;
+			background: rgba(16, 24, 40, .07);
+		}
+
+		.nw-sk::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			transform: translateX(-100%);
+			background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .42), transparent);
+			animation: nwSkShine 1.3s infinite;
+		}
+
+		@keyframes nwSkShine {
+			to {
+				transform: translateX(100%);
+			}
+		}
+
+		.nw-sk-32 {
+			width: 32%;
+		}
+
+		.nw-sk-48 {
+			width: 48%;
+		}
+
+		.nw-sk-62 {
+			width: 62%;
+		}
+
+		.nw-sk-78 {
+			width: 78%;
+		}
+
+		.nw-sk-90 {
+			width: 90%;
+		}
+
+		/* 空 / 错状态：居中图标 + 说明 + 两个可执行的出口 */
+		.nw-empty {
+			display: grid;
+			justify-items: center;
+			gap: 8px;
+			padding: 22px 16px;
+			text-align: center;
+		}
+
+		.nw-empty-ic {
+			width: 46px;
+			height: 46px;
+			border-radius: 14px;
+			display: grid;
+			place-items: center;
+			background: #fff7ed;
+			border: 1px solid #fed7aa;
+			color: #c2410c;
+		}
+
+		.nw-empty-ic.is-err {
+			background: #fef2f2;
+			border-color: #fecaca;
+			color: #b91c1c;
+		}
+
+		.nw-empty-ic svg {
+			width: 22px;
+			height: 22px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 1.8;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.nw-empty h5 {
+			margin: 2px 0 0;
+			font-size: 13px;
+			font-weight: 800;
+			line-height: 1.4;
+			color: #0f172a;
+		}
+
+		.nw-empty p {
+			margin: 0;
+			max-width: 300px;
+			font-size: 11.5px;
+			line-height: 1.65;
+			color: #667085;
+		}
+
+		.nw-empty-actions {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: center;
+			gap: 8px;
+			margin-top: 4px;
+		}
+
+		/* ---------- 切换确认框 ---------- */
+		.nw-confirm {
+			position: relative;
+			width: 100%;
+			max-width: 400px;
+			padding: 22px 22px 16px;
+			background: #fff;
+			border: 1px solid #e5e7eb;
+			border-radius: 18px;
+			box-shadow: 0 22px 56px rgba(16, 24, 40, .16);
+			color: #1f2937;
+			text-align: center;
+			animation: nwPop .24s cubic-bezier(.22, 1, .36, 1) both;
+		}
+
+		.nw-cf-ic {
+			width: 44px;
+			height: 44px;
+			margin: 0 auto 12px;
+			border-radius: 13px;
+			display: grid;
+			place-items: center;
+			background: #fff7ed;
+			border: 1px solid #fed7aa;
+			color: #c2410c;
+		}
+
+		.nw-cf-ic svg {
+			width: 22px;
+			height: 22px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 1.9;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.nw-cf-title {
+			margin: 0;
+			font-size: 15.5px;
+			font-weight: 800;
+			line-height: 1.4;
+			letter-spacing: .2px;
+			color: #0f172a;
+		}
+
+		.nw-cf-desc {
+			margin: 6px 0 14px;
+			font-size: 12px;
+			line-height: 1.65;
+			color: #667085;
+		}
+
+		.nw-cf-target {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			padding: 10px 12px;
+			border-radius: 12px;
+			background: #fff7ed;
+			border: 1px solid #fed7aa;
+			text-align: left;
+		}
+
+		.nw-cf-target .t-main {
+			min-width: 0;
+		}
+
+		.nw-cf-target .t-name {
+			font-size: 12.5px;
+			font-weight: 700;
+			color: #c2410c;
+			word-break: break-word;
+		}
+
+		.nw-cf-target .t-meta {
+			margin-top: 1px;
+			font-size: 10.5px;
+			color: #667085;
+		}
+
+		.nw-cf-target .t-id {
+			flex: 0 0 auto;
+			margin-left: auto;
+			font-family: 'Fira Code', 'Consolas', monospace;
+			font-size: 11px;
+			font-weight: 700;
+			color: #c2410c;
+			opacity: .7;
+		}
+
+		.nw-cf-warn {
+			display: flex;
+			align-items: flex-start;
+			gap: 6px;
+			margin: 10px 0 0;
+			font-size: 11px;
+			line-height: 1.6;
+			color: #98a2b3;
+			text-align: left;
+		}
+
+		.nw-cf-warn svg {
+			width: 12px;
+			height: 12px;
+			flex: 0 0 12px;
+			margin-top: 2px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.nw-cf-actions {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 9px;
+			margin-top: 16px;
+		}
+
+		.nw-cf-actions .nw-btn {
+			width: 100%;
+		}
+
+		@keyframes nwPop {
+			from {
+				opacity: 0;
+				transform: translateY(10px) scale(.98);
+			}
+
+			to {
+				opacity: 1;
+				transform: none;
+			}
+		}
+
+		/* 窄屏底部抽屉的上滑入场：只给 ≤640px 的 .nw-shell 用，桌面仍走 nwPop */
+		@keyframes nwSheet {
+			from {
+				opacity: .6;
+				transform: translateY(24px);
+			}
+
+			to {
+				opacity: 1;
+				transform: none;
+			}
+		}
+
+		/* 原生 radio / checkbox 保留在 DOM 里（id 与 name 都是外部依赖），只做视觉隐藏。
+		   用 clip 而不是 display:none，键盘仍可聚焦，焦点环由 :focus-within 画在 label 上 */
+		.nw-sr {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			margin: -1px;
+			padding: 0;
+			border: 0;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		/* ---------- 深色模式（与页面其它样式一样统一用 html.dark-mode 前缀） ---------- */
+		html.dark-mode .nw-shell,
+		html.dark-mode .nw-confirm {
+			background: rgba(39, 39, 39, .95);
+			border-color: #333;
+			color: #e5e5e5;
+		}
+
+		html.dark-mode .nw-hd-txt h3,
+		html.dark-mode .nw-q-head b,
+		html.dark-mode .nw-choice-txt b,
+		html.dark-mode .nw-res-title,
+		html.dark-mode .nw-tpl-name,
+		html.dark-mode .nw-empty h5,
+		html.dark-mode .nw-cf-title {
+			color: #f7f7f7;
+		}
+
+		html.dark-mode .nw-hd-txt p,
+		html.dark-mode .nw-choice-txt span,
+		html.dark-mode .nw-tpl-desc,
+		html.dark-mode .nw-empty p,
+		html.dark-mode .nw-res-sub,
+		html.dark-mode .nw-cf-desc,
+		html.dark-mode .nw-yn-row > p {
+			color: #a0a0a0;
+		}
+
+		html.dark-mode .nw-mark,
+		html.dark-mode .nw-cf-ic,
+		html.dark-mode .nw-empty-ic,
+		html.dark-mode .nw-q-num,
+		html.dark-mode .nw-res-title em {
+			background: rgba(37, 99, 235, .14);
+			border-color: rgba(37, 99, 235, .36);
+			color: #fdba74;
+		}
+
+		html.dark-mode .nw-prog,
+		html.dark-mode .nw-seg {
+			background: rgba(255, 255, 255, .06);
+			border-color: #333;
+		}
+
+		html.dark-mode .nw-foot {
+			background: rgba(39, 39, 39, .95);
+			border-top-color: #333;
+		}
+
+		html.dark-mode .nw-x:hover {
+			background: rgba(255, 255, 255, .08);
+			color: #e5e5e5;
+		}
+
+		html.dark-mode .nw-choice,
+		html.dark-mode .nw-tpl,
+		html.dark-mode .nw-skel-card,
+		html.dark-mode .nw-chip-back {
+			background: rgba(255, 255, 255, .05);
+			border-color: #3a3a3a;
+			color: #d1d5db;
+		}
+
+		html.dark-mode .nw-choice:hover,
+		html.dark-mode .nw-choice[aria-checked="true"],
+		html.dark-mode .nw-tpl:hover,
+		html.dark-mode .nw-chip-back:hover {
+			background: rgba(37, 99, 235, .16);
+			border-color: #2563eb;
+		}
+
+		html.dark-mode .nw-choice[aria-checked="true"] .nw-choice-txt b,
+		html.dark-mode .nw-chip-back:hover {
+			color: #fdba74;
+		}
+
+		html.dark-mode .nw-choice-ic,
+		html.dark-mode .nw-tag {
+			background: rgba(255, 255, 255, .08);
+			color: #a0a0a0;
+		}
+
+		html.dark-mode .nw-choice-check {
+			background: #272727;
+			border-color: #3a3a3a;
+		}
+
+		html.dark-mode .nw-choice[aria-checked="true"] .nw-choice-check {
+			background: #2563eb;
+			border-color: #2563eb;
+		}
+
+		html.dark-mode .nw-seg-btn:hover {
+			color: #e5e5e5;
+		}
+
+		html.dark-mode .nw-seg-btn[aria-pressed="true"] {
+			background: rgba(37, 99, 235, .22);
+			color: #fdba74;
+			box-shadow: inset 0 0 0 1px rgba(37, 99, 235, .36);
+		}
+
+		html.dark-mode .nw-note {
+			background: rgba(255, 255, 255, .04);
+			border-color: #2f2f2f;
+			color: #a0a0a0;
+		}
+
+		html.dark-mode .nw-status {
+			background: rgba(255, 255, 255, .04);
+			border-color: #333;
+			color: #d1d5db;
+		}
+
+		html.dark-mode .nw-status.is-loading {
+			background: rgba(37, 99, 235, .12);
+			border-color: rgba(37, 99, 235, .35);
+			color: #fdba74;
+		}
+
+		html.dark-mode .nw-status.is-ok {
+			background: rgba(16, 185, 129, .12);
+			border-color: rgba(16, 185, 129, .34);
+			color: #6ee7b7;
+		}
+
+		html.dark-mode .nw-status.is-empty {
+			background: rgba(245, 158, 11, .12);
+			border-color: rgba(245, 158, 11, .34);
+			color: #fcd34d;
+		}
+
+		html.dark-mode .nw-status.is-error {
+			background: rgba(239, 68, 68, .12);
+			border-color: rgba(239, 68, 68, .34);
+			color: #fca5a5;
+		}
+
+		html.dark-mode .nw-empty-ic.is-err {
+			background: rgba(239, 68, 68, .12);
+			border-color: rgba(239, 68, 68, .34);
+			color: #fca5a5;
+		}
+
+		html.dark-mode .nw-btn-primary:disabled {
+			background: rgba(255, 255, 255, .08);
+			color: #a0a0a0;
+		}
+
+		html.dark-mode .nw-btn-ghost {
+			background: rgba(255, 255, 255, .06);
+			color: #a0a0a0;
+		}
+
+		html.dark-mode .nw-btn-ghost:hover {
+			background: rgba(37, 99, 235, .18);
+			color: #fdba74;
+		}
+
+		html.dark-mode .nw-btn-text {
+			color: #a0a0a0;
+		}
+
+		html.dark-mode .nw-btn-text:hover {
+			background: rgba(37, 99, 235, .14);
+			color: #fdba74;
+		}
+
+		html.dark-mode .nw-rating {
+			background: rgba(255, 255, 255, .045);
+			border-color: #333;
+		}
+
+		html.dark-mode .nw-dim-track {
+			background: rgba(255, 255, 255, .10);
+		}
+
+		html.dark-mode .nw-dim > i {
+			color: #a0a0a0;
+		}
+
+		html.dark-mode .nw-dim > em {
+			color: #d1d5db;
+		}
+
+		html.dark-mode .nw-dim[data-lv="hi"] > em {
+			color: #6ee7b7;
+		}
+
+		html.dark-mode .nw-dim[data-lv="mid"] > em {
+			color: #fcd34d;
+		}
+
+		html.dark-mode .nw-dim[data-lv="lo"] > em {
+			color: #fca5a5;
+		}
+
+		html.dark-mode .nw-rating-overall {
+			border-left-color: #333;
+		}
+
+		html.dark-mode .nw-rating-overall > i {
+			color: #a0a0a0;
+		}
+
+		html.dark-mode .nw-rating-overall > b {
+			color: #fdba74;
+		}
+
+		html.dark-mode .nw-tpl-id,
+		html.dark-mode .nw-cf-warn {
+			color: #6f6f6f;
+		}
+
+		html.dark-mode .nw-q-hint {
+			color: #6f6f6f;
+		}
+
+		html.dark-mode .nw-q-hint.is-req {
+			color: #fdba74;
+		}
+
+		html.dark-mode .nw-sk {
+			background: rgba(255, 255, 255, .07);
+		}
+
+		html.dark-mode .nw-sk::after {
+			background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .09), transparent);
+		}
+
+		html.dark-mode .nw-cf-target {
+			background: rgba(37, 99, 235, .14);
+			border-color: rgba(37, 99, 235, .36);
+		}
+
+		html.dark-mode .nw-cf-target .t-name,
+		html.dark-mode .nw-cf-target .t-id {
+			color: #fdba74;
+		}
+
+		html.dark-mode .nw-cf-target .t-meta {
+			color: #a0a0a0;
+		}
+
+		html.dark-mode .nw-fab:focus-visible {
+			box-shadow: 0 0 0 3px #272727, 0 0 0 6px rgba(37, 99, 235, .55), 0 12px 28px rgba(37, 99, 235, .34);
+		}
+
+		/* ---------- 窄屏 ---------- */
+		@media (max-width: 640px) {
+			/* FAB 收成 44px 圆形：视觉 44，命中区靠 ::before 外扩到 52。
+			   right/bottom 的定位现在属于 .nw-fabwrap（见文件末尾的窄屏块） */
+			.nw-fab {
+				width: 44px;
+				height: 44px;
+				padding: 0;
+				gap: 0;
+				border-radius: 50%;
+				justify-content: center;
+			}
+
+			.nw-fab::before {
+				content: '';
+				position: absolute;
+				inset: -4px;
+				border-radius: 50%;
+			}
+
+			.nw-fab-orb {
+				width: 100%;
+				height: 100%;
+				flex: 1 1 auto;
+				border-radius: 50%;
+				background: transparent;
+				box-shadow: none;
+			}
+
+			.nw-fab-orb svg {
+				width: 20px;
+				height: 20px;
+			}
+
+			/* 圆形入口只留指南针 + 问号徽标 */
+			.nw-fab-txt,
+			.nw-fab-sep,
+			.nw-fab-caret {
+				display: none;
+			}
+
+			/* 窄屏：向导弹窗改成贴底的底部抽屉。
+			   只作用于 #nodeConfigWizardModal（确认弹窗 #nodeConfigConfirmModal 继续居中），
+			   遮罩 padding 归 0 后顶部露出的 8% 仍是遮罩本身，点它照常关闭 */
+			#nodeConfigWizardModal {
+				padding: 0;
+				align-items: flex-end;
+			}
+
+			#nodeConfigConfirmModal {
+				padding: 12px;
+			}
+
+			.nw-shell {
+				max-width: 100%;
+				max-height: 92%;
+				border-bottom: 0;
+				border-radius: 20px 20px 0 0;
+				animation: nwSheet .3s cubic-bezier(.22, 1, .36, 1) both;
+			}
+
+			.nw-head {
+				padding: 16px 16px 12px;
+			}
+
+			.nw-body {
+				padding: 14px 16px 16px;
+			}
+
+			/* 抽屉贴底后要给 iPhone 手势条留位置，否则会压住主按钮 */
+			.nw-foot {
+				padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+			}
+
+			.nw-foot .nw-btn-primary {
+				flex: 1;
+			}
+
+			.nw-choices {
+				grid-template-columns: 1fr;
+			}
+
+			.nw-seg {
+				width: 100%;
+				max-width: none;
+			}
+
+			.nw-yn-row {
+				align-items: flex-start;
+			}
+
+			.nw-yn-row > p {
+				min-width: 100%;
+				margin-left: 0;
+			}
+
+			.nw-confirm {
+				padding: 20px 18px 14px;
+			}
+
+			.nw-rating {
+				gap: 8px;
+				padding: 7px;
+			}
+
+			.nw-rating-overall {
+				flex-basis: 46px;
+				padding-left: 6px;
+			}
+
+			.nw-rating-overall > b {
+				font-size: 14px;
+			}
+		}
+
+		/* 卡片再窄时四维改成单列，保证条长仍然能分辨 0.5 */
+		@media (max-width: 400px) {
+			.nw-rating-dims {
+				grid-template-columns: 1fr;
+			}
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.nw-fab,
+			.nw-fab-caret,
+			.nw-fabwrap,
+			.nw-fab-menu,
+			.nw-fab-item,
+			.nw-shell,
+			.nw-confirm,
+			.nw-prog i,
+			.nw-q.is-conditional,
+			.nw-btn,
+			.nw-choice,
+			.nw-choice-ic,
+			.nw-choice-check,
+			.nw-choice-check svg,
+			.nw-seg-btn,
+			.nw-x,
+			.nw-tpl,
+			.nw-tpl .nw-go,
+			.nw-chip-back {
+				transition-duration: .01ms !important;
+				animation-duration: .01ms !important;
+			}
+
+			/* 入场 / 弹窗 / 微光动效整体降级；加载转圈是状态指示，保留 */
+			.nw-fabwrap.show .nw-fab,
+			.nw-shell,
+			.nw-confirm,
+			.nw-sk::after {
+				animation: none !important;
+			}
+		}
+
+		/* ==================== 双功能悬浮入口 + 常见问题汇总 ==================== */
+		/* 设计源：admin/_design/faq-wizard-redesign.html
+		   - 入口：.nw-fabwrap（负责定位 / 拖拽 / 位置记忆）> [ .nw-fab-menu（绝对定位，不占布局）, .nw-fab（负责视觉） ]
+		   - 弹窗：沿用 nw-shell / nw-head / nw-mark / nw-body / nw-foot / nw-btn，新增类前缀 qa-*
+		   - 颜色 token 只收敛在本组件内（--hc-*），不写进 :root，避免污染页面其它模块 */
+
+		.nw-fabwrap,
+		#edtFaqModal {
+			--hc-brand-1: #14b8a6;
+			--hc-brand-2: #2563eb;
+			--hc-brand-ink: #c2410c;
+			--hc-brand-soft: #fff7ed;
+			--hc-brand-line: #fed7aa;
+			--hc-surface: #fff;
+			--hc-surface-2: #f8fafc;
+			--hc-line: #e5e7eb;
+			--hc-line-2: #eef2f6;
+			--hc-ink: #0f172a;
+			--hc-ink-2: #1f2937;
+			--hc-ink-3: #475467;
+			--hc-muted: #667085;
+			--hc-muted-2: #98a2b3;
+			--hc-chip: #f1f5f9;
+		}
+
+		html.dark-mode .nw-fabwrap,
+		html.dark-mode #edtFaqModal {
+			--hc-brand-ink: #fdba74;
+			--hc-brand-soft: rgba(37, 99, 235, .14);
+			--hc-brand-line: rgba(37, 99, 235, .36);
+			--hc-surface: rgba(39, 39, 39, .95);
+			--hc-surface-2: rgba(255, 255, 255, .04);
+			--hc-line: #333;
+			--hc-line-2: #2c2c2c;
+			--hc-ink: #f7f7f7;
+			--hc-ink-2: #e5e5e5;
+			--hc-ink-3: #c3c7cd;
+			--hc-muted: #a0a0a0;
+			--hc-muted-2: #6f6f6f;
+			--hc-chip: rgba(255, 255, 255, .08);
+		}
+
+		/* ---------- 定位容器：拖拽 / 边界钳制 / 位置记忆都作用在它身上 ---------- */
+		.nw-fabwrap {
+			position: fixed;
+			right: 24px;
+			bottom: 24px;
+			z-index: 900000;
+			display: none;
+			width: max-content;
+			/* 按钮宽度由文案决定（约 189），菜单要装下「标题 + 副标题 + 箭头」需要 206，
+			   取 206 让两者同宽，按钮里只留 17px 呼吸位，不会空出一大块 */
+			min-width: 206px;
+			font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+		}
+
+		.nw-fabwrap.show {
+			display: block;
+		}
+
+		/* ---------- 展开后的两条去路（绝对定位在按钮上方，不占布局） ---------- */
+		/* 显隐做在容器上，条目只做位移：这样即使过渡被浏览器禁用，条目也不会停在 opacity:0 */
+		.nw-fab-menu {
+			position: absolute;
+			left: 0;
+			right: 0;
+			bottom: calc(100% + 10px);
+			display: grid;
+			gap: 8px;
+			visibility: hidden;
+			transform: translateY(8px);
+			transition: transform .22s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .22s;
+		}
+
+		.nw-fabwrap.is-open .nw-fab-menu {
+			visibility: visible;
+			transform: none;
+			transition: transform .22s cubic-bezier(.22, 1, .36, 1), visibility 0s;
+		}
+
+		.nw-fab-item {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			width: 100%;
+			padding: 9px 11px;
+			border: 1px solid var(--hc-line);
+			border-radius: 14px;
+			background: var(--hc-surface);
+			box-shadow: 0 8px 22px rgba(16, 24, 40, .10);
+			font-family: inherit;
+			text-align: left;
+			cursor: pointer;
+			transition: border-color .18s, background .18s, transform .18s cubic-bezier(.22, 1, .36, 1),
+				box-shadow .18s;
+		}
+
+		/* 入场错峰：靠位移而不是透明度，避免"永远不出现"的极端情况 */
+		.nw-fabwrap.is-open .nw-fab-item:nth-child(1) {
+			animation: nwItemIn .26s cubic-bezier(.22, 1, .36, 1) both .02s;
+		}
+
+		.nw-fabwrap.is-open .nw-fab-item:nth-child(2) {
+			animation: nwItemIn .26s cubic-bezier(.22, 1, .36, 1) both .06s;
+		}
+
+		@keyframes nwItemIn {
+			from {
+				transform: translateY(6px);
+			}
+
+			to {
+				transform: none;
+			}
+		}
+
+		.nw-fab-item:hover {
+			border-color: var(--hc-brand-line);
+			background: var(--hc-brand-soft);
+			transform: translateY(-1px);
+		}
+
+		.nw-fab-item:focus-visible {
+			outline: 2px solid var(--hc-brand-2);
+			outline-offset: 2px;
+		}
+
+		/* 数据未就绪：仍然可点（点一下触发重试），只是配色降级并给出说明文案 */
+		.nw-fab-item[aria-disabled="true"] .nw-fab-item-ic {
+			color: var(--hc-muted-2);
+			background: var(--hc-chip);
+			border-color: var(--hc-line);
+		}
+
+		.nw-fab-item[aria-disabled="true"] .nw-fab-item-txt span {
+			color: var(--hc-muted-2);
+		}
+
+		.nw-fab-item-ic {
+			width: 32px;
+			height: 32px;
+			flex: 0 0 32px;
+			border-radius: 10px;
+			display: grid;
+			place-items: center;
+			background: var(--hc-brand-soft);
+			border: 1px solid var(--hc-brand-line);
+			color: var(--hc-brand-ink);
+		}
+
+		.nw-fab-item-ic svg {
+			width: 17px;
+			height: 17px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 1.9;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.nw-fab-item-txt {
+			min-width: 0;
+			flex: 1;
+		}
+
+		.nw-fab-item-txt b {
+			display: block;
+			font-size: 12.5px;
+			font-weight: 800;
+			color: var(--hc-ink);
+			letter-spacing: .1px;
+		}
+
+		.nw-fab-item-txt span {
+			display: block;
+			margin-top: 2px;
+			font-size: 10.5px;
+			font-weight: 600;
+			color: var(--hc-muted);
+		}
+
+		.nw-fab-item-arrow {
+			flex: 0 0 auto;
+			color: var(--hc-muted-2);
+			display: grid;
+			place-items: center;
+		}
+
+		.nw-fab-item-arrow svg {
+			width: 14px;
+			height: 14px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2.2;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		/* ==================== 常见问题汇总弹窗 ==================== */
+		/* 容器复用页面既有 .modal-overlay（display:none → .show，z-index 2000000000） */
+		#edtFaqModal {
+			padding: 20px;
+		}
+
+		#edtFaqModal .nw-shell {
+			max-width: 800px;
+		}
+
+		#edtFaqModal .nw-hd-txt h3 {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+		}
+
+		#edtFaqModal .nw-hd-txt h3 em {
+			flex: 0 0 auto;
+			font-style: normal;
+			padding: 2px 7px;
+			border-radius: 6px;
+			background: var(--hc-brand-soft);
+			border: 1px solid var(--hc-brand-line);
+			color: var(--hc-brand-ink);
+			font-size: 10.5px;
+			font-weight: 800;
+			letter-spacing: .3px;
+			font-variant-numeric: tabular-nums;
+		}
+
+		/* 载入 / 失败态还没有条数，别留一个空胶囊在标题后面 */
+		#edtFaqModal .nw-hd-txt h3 em:empty {
+			display: none;
+		}
+
+		#edtFaqModal .nw-foot {
+			padding: 12px 20px;
+		}
+
+		/* ---------- 标签栏（在滚动区外，不随列表滚走） ---------- */
+		.qa-tagbar {
+			position: relative;
+			flex: 0 0 auto;
+			padding: 0 20px 12px;
+			border-bottom: 1px solid var(--hc-line-2);
+			background: var(--hc-surface);
+		}
+
+		.qa-tagscroll {
+			display: flex;
+			gap: 7px;
+			overflow-x: auto;
+			padding: 2px 2px 3px;
+			scrollbar-width: none;
+			-ms-overflow-style: none;
+			scroll-behavior: smooth;
+		}
+
+		.qa-tagscroll::-webkit-scrollbar {
+			display: none;
+		}
+
+		/* 还能往右滚时，右缘渐隐提示"后面还有标签" */
+		.qa-tagbar.can-scroll::after {
+			content: '';
+			position: absolute;
+			top: 0;
+			right: 0;
+			bottom: 12px;
+			width: 36px;
+			pointer-events: none;
+			background: linear-gradient(90deg, transparent, var(--hc-surface) 72%);
+		}
+
+		.qa-chip {
+			flex: 0 0 auto;
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			height: 30px;
+			max-width: 152px;
+			padding: 0 10px;
+			border: 1px solid var(--hc-line);
+			border-radius: 999px;
+			background: transparent;
+			color: var(--hc-ink-3);
+			font-family: inherit;
+			font-size: 12px;
+			font-weight: 700;
+			cursor: pointer;
+			transition: .16s ease;
+			white-space: nowrap;
+		}
+
+		.qa-chip>span {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.qa-chip em {
+			font-style: normal;
+			padding: 0 5px;
+			border-radius: 999px;
+			background: var(--hc-chip);
+			color: var(--hc-muted);
+			font-size: 10px;
+			font-weight: 700;
+			font-variant-numeric: tabular-nums;
+		}
+
+		.qa-chip:hover {
+			border-color: var(--hc-brand-line);
+			color: var(--hc-brand-ink);
+			background: var(--hc-brand-soft);
+		}
+
+		/* 选中态用「浅橙底 + 深橙字」而不是渐变白字：
+		   12px 白字压 #2563eb 只有 2.58:1，达不到 AA；浅橙底是 4.88:1 */
+		.qa-chip[aria-pressed="true"] {
+			background: var(--hc-brand-soft);
+			border-color: var(--hc-brand-line);
+			color: var(--hc-brand-ink);
+		}
+
+		.qa-chip[aria-pressed="true"] em {
+			background: rgba(37, 99, 235, .18);
+			color: var(--hc-brand-ink);
+		}
+
+		.qa-chip:focus-visible {
+			outline: 2px solid var(--hc-brand-2);
+			outline-offset: 2px;
+		}
+
+		/* ---------- 正文（唯一滚动区） ---------- */
+		.qa-body {
+			flex: 1 1 auto;
+			min-height: 0;
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			padding: 14px 20px 18px;
+			display: grid;
+			gap: 12px;
+			align-content: start;
+		}
+
+		/* 列表可滚动时底部渐隐，提示「下面还有」 */
+		.qa-body.can-scroll {
+			-webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 26px), transparent);
+			mask-image: linear-gradient(180deg, #000 calc(100% - 26px), transparent);
+		}
+
+		/* 筛选结果提示行 */
+		.qa-cond {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 10px;
+			font-size: 11.5px;
+			font-weight: 600;
+			color: var(--hc-muted);
+		}
+
+		.qa-cond b {
+			color: var(--hc-ink-2);
+			font-weight: 800;
+		}
+
+		.qa-clear {
+			border: 0;
+			background: transparent;
+			padding: 2px 4px;
+			color: var(--hc-brand-ink);
+			font-family: inherit;
+			font-size: 11.5px;
+			font-weight: 700;
+			cursor: pointer;
+			border-radius: 6px;
+		}
+
+		.qa-clear:hover {
+			background: var(--hc-brand-soft);
+		}
+
+		/* ---------- 问题卡 ---------- */
+		.qa-card {
+			display: grid;
+			gap: 9px;
+			padding: 14px 16px 15px;
+			border: 1px solid var(--hc-line);
+			border-radius: 14px;
+			background: var(--hc-surface);
+			transition: border-color .18s ease, box-shadow .18s ease;
+		}
+
+		.qa-card:hover {
+			border-color: var(--hc-brand-line);
+			box-shadow: 0 4px 14px rgba(16, 24, 40, .05);
+		}
+
+		.qa-qrow {
+			display: flex;
+			align-items: flex-start;
+			gap: 9px;
+		}
+
+		.qa-num {
+			flex: 0 0 auto;
+			margin-top: 1px;
+			padding: 2px 7px;
+			border-radius: 7px;
+			background: var(--hc-brand-soft);
+			border: 1px solid var(--hc-brand-line);
+			color: var(--hc-brand-ink);
+			font-size: 10.5px;
+			font-weight: 800;
+			letter-spacing: .3px;
+			font-variant-numeric: tabular-nums;
+		}
+
+		.qa-q {
+			margin: 0;
+			font-size: 14px;
+			font-weight: 700;
+			line-height: 1.62;
+			color: var(--hc-ink);
+			overflow-wrap: anywhere;
+		}
+
+		.qa-tags {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 5px;
+			padding-left: 34px;
+		}
+
+		.qa-tag {
+			padding: 2px 7px;
+			border: 1px solid transparent;
+			border-radius: 6px;
+			background: var(--hc-chip);
+			color: var(--hc-ink-3);
+			font-family: inherit;
+			font-size: 10.5px;
+			font-weight: 700;
+			cursor: pointer;
+			transition: .15s ease;
+		}
+
+		.qa-tag:hover {
+			background: var(--hc-brand-soft);
+			color: var(--hc-brand-ink);
+			border-color: var(--hc-brand-line);
+		}
+
+		.qa-a {
+			display: grid;
+			gap: 8px;
+			padding-left: 34px;
+			color: var(--hc-ink-3);
+			font-size: 13px;
+			line-height: 1.8;
+			overflow-wrap: anywhere;
+		}
+
+		.qa-a p {
+			margin: 0;
+		}
+
+		/* **…** → 品牌橙 + 800：扫读时先抓到动作词 */
+		.qa-a strong {
+			color: var(--hc-brand-ink);
+			font-weight: 800;
+			letter-spacing: .1px;
+		}
+
+		.qa-a code {
+			padding: 1px 5px;
+			border-radius: 5px;
+			background: var(--hc-chip);
+			color: var(--hc-brand-ink);
+			font-family: 'Fira Code', 'Consolas', monospace;
+			font-size: 11.5px;
+		}
+
+		.qa-a a {
+			color: var(--hc-brand-ink);
+			text-decoration: underline;
+			text-underline-offset: 2px;
+		}
+
+		/* 多条答案 = 分步骤，编号比项目符号更能说明"都要做" */
+		.qa-steps {
+			display: grid;
+			gap: 7px;
+		}
+
+		.qa-step {
+			display: flex;
+			align-items: flex-start;
+			gap: 9px;
+		}
+
+		.qa-step b {
+			flex: 0 0 auto;
+			width: 17px;
+			height: 17px;
+			margin-top: 2px;
+			border-radius: 6px;
+			background: var(--hc-brand-soft);
+			border: 1px solid var(--hc-brand-line);
+			color: var(--hc-brand-ink);
+			font-size: 10px;
+			font-weight: 800;
+			line-height: 15px;
+			text-align: center;
+		}
+
+		/* ---------- 详细解析（折叠） ---------- */
+		.qa-exp {
+			margin-left: 34px;
+			padding-top: 9px;
+			border-top: 1px dashed var(--hc-line);
+		}
+
+		.qa-exp-btn {
+			display: flex;
+			align-items: center;
+			gap: 7px;
+			width: 100%;
+			padding: 2px 0;
+			border: 0;
+			background: transparent;
+			color: var(--hc-brand-ink);
+			font-family: inherit;
+			font-size: 12px;
+			font-weight: 700;
+			cursor: pointer;
+			border-radius: 6px;
+		}
+
+		.qa-exp-btn:focus-visible {
+			outline: 2px solid var(--hc-brand-2);
+			outline-offset: 3px;
+		}
+
+		.qa-exp-btn svg.ic {
+			width: 14px;
+			height: 14px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 1.9;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.qa-exp-btn .arw {
+			margin-left: auto;
+			display: grid;
+			place-items: center;
+			color: var(--hc-muted-2);
+			transition: transform .24s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		.qa-exp-btn .arw svg {
+			width: 14px;
+			height: 14px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2.2;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		/* 箭头默认朝下，展开后朝上 */
+		.qa-exp.is-open .qa-exp-btn .arw {
+			transform: rotate(180deg);
+		}
+
+		/* 0fr → 1fr：不用 JS 量高度，和向导里 Q3 的展开方式一致 */
+		.qa-exp-panel {
+			display: grid;
+			grid-template-rows: 0fr;
+			transition: grid-template-rows .28s cubic-bezier(.22, 1, .36, 1);
+		}
+
+		.qa-exp.is-open .qa-exp-panel {
+			grid-template-rows: 1fr;
+		}
+
+		.qa-exp-panel>div {
+			overflow: hidden;
+		}
+
+		.qa-exp-body {
+			margin-top: 9px;
+			padding: 11px 13px;
+			border-radius: 11px;
+			background: var(--hc-brand-soft);
+			border: 1px solid var(--hc-brand-line);
+			color: var(--hc-ink-3);
+			font-size: 12.5px;
+			line-height: 1.85;
+			overflow-wrap: anywhere;
+		}
+
+		.qa-exp-body strong {
+			color: var(--hc-brand-ink);
+			font-weight: 800;
+		}
+
+		.qa-exp-body code {
+			padding: 1px 5px;
+			border-radius: 5px;
+			background: var(--hc-chip);
+			color: var(--hc-brand-ink);
+			font-family: 'Fira Code', 'Consolas', monospace;
+			font-size: 11.5px;
+		}
+
+		.qa-exp-body a {
+			color: var(--hc-brand-ink);
+			text-decoration: underline;
+			text-underline-offset: 2px;
+		}
+
+		/* ---------- 空 / 错 / 载入 ---------- */
+		.qa-state {
+			display: grid;
+			justify-items: center;
+			gap: 10px;
+			padding: 34px 20px 40px;
+			text-align: center;
+		}
+
+		.qa-state-ic {
+			width: 46px;
+			height: 46px;
+			border-radius: 14px;
+			display: grid;
+			place-items: center;
+			background: var(--hc-brand-soft);
+			border: 1px solid var(--hc-brand-line);
+			color: var(--hc-brand-ink);
+		}
+
+		.qa-state-ic.is-err {
+			background: rgba(239, 68, 68, .10);
+			border-color: rgba(239, 68, 68, .30);
+			color: #b42318;
+		}
+
+		html.dark-mode .qa-state-ic.is-err {
+			color: #fca5a5;
+		}
+
+		.qa-state-ic svg {
+			width: 22px;
+			height: 22px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 1.9;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.qa-state h5 {
+			margin: 2px 0 0;
+			font-size: 13.5px;
+			font-weight: 800;
+			color: var(--hc-ink);
+		}
+
+		.qa-state p {
+			margin: 0;
+			max-width: 300px;
+			font-size: 12px;
+			line-height: 1.75;
+			color: var(--hc-muted);
+		}
+
+		.qa-skel {
+			display: grid;
+			gap: 10px;
+			padding: 6px 0;
+		}
+
+		.qa-skel-card {
+			padding: 14px 16px;
+			border-radius: 14px;
+			border: 1px solid var(--hc-line);
+			display: grid;
+			gap: 9px;
+		}
+
+		/* 骨架屏的微光条：类名加 qa- 前缀，避免和页面其它地方的 .sk 撞名 */
+		.qa-sk {
+			position: relative;
+			overflow: hidden;
+			border-radius: 5px;
+			background: var(--hc-chip);
+		}
+
+		.qa-sk::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent);
+			animation: qaShim 1.3s infinite;
+		}
+
+		html.dark-mode .qa-sk::after {
+			background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .09), transparent);
+		}
+
+		@keyframes qaShim {
+			from {
+				transform: translateX(-100%)
+			}
+
+			to {
+				transform: translateX(100%)
+			}
+		}
+
+		/* ---------- 宽屏：窗口给够，正文也跟着放大一档 ----------
+		   只加宽不加字号，会显得字更小、行更长；两者一起动才「大气」。
+		   全部用 #edtFaqModal 提权，绝不改公共 .nw-shell —— 那是和向导弹窗共用的。
+		   这一段必须排在上面 .qa-* 的字号规则之后，否则会被覆盖。 */
+		@media (max-width: 899px) {
+			#edtFaqModal .nw-shell {
+				max-width: 620px;
+			}
+		}
+
+		@media (min-width: 900px) {
+			#edtFaqModal .nw-hd-txt h3 {
+				font-size: 17.5px;
+			}
+
+			#edtFaqModal .nw-hd-txt p {
+				font-size: 12.5px;
+			}
+
+			#edtFaqModal .qa-body {
+				padding: 18px 24px 22px;
+				gap: 14px;
+			}
+
+			#edtFaqModal .qa-card {
+				padding: 16px 18px 17px;
+			}
+
+			#edtFaqModal .qa-q {
+				font-size: 15px;
+			}
+
+			#edtFaqModal .qa-a {
+				font-size: 13.5px;
+				line-height: 1.85;
+			}
+
+			#edtFaqModal .qa-exp-body {
+				font-size: 13px;
+			}
+
+			/* 编号徽标跟着字号变大，缩进同步从 34 调到 36，标签 / 答案 / 解析才对得上 */
+			#edtFaqModal .qa-tags,
+			#edtFaqModal .qa-a {
+				padding-left: 36px;
+			}
+
+			#edtFaqModal .qa-exp {
+				margin-left: 36px;
+			}
+		}
+
+		/* ---------- 窄屏：入口收成 44 圆，FAQ 弹窗变底部抽屉 ---------- */
+		@media (max-width: 640px) {
+			.nw-fabwrap {
+				right: 14px;
+				bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+				min-width: 0;
+				width: 44px;
+			}
+
+			/* 菜单贴着入口的右缘向上展开，44px 的圆装不下 218px 的卡片 */
+			.nw-fab-menu {
+				left: auto;
+				right: 0;
+				width: 218px;
+				bottom: calc(100% + 12px);
+			}
+
+			.nw-fab-badge {
+				right: -2px;
+				bottom: -2px;
+				width: 14px;
+				height: 14px;
+				font-size: 9.5px;
+				line-height: 14px;
+			}
+
+			#edtFaqModal {
+				padding: 0;
+				align-items: flex-end;
+			}
+
+			#edtFaqModal .nw-shell {
+				max-width: 100%;
+				max-height: 92%;
+				border-bottom: 0;
+				border-radius: 20px 20px 0 0;
+			}
+
+			#edtFaqModal .nw-head {
+				padding: 14px 14px 10px;
+			}
+
+			#edtFaqModal .qa-tagbar {
+				padding: 0 14px 10px;
+			}
+
+			#edtFaqModal .qa-body {
+				padding: 12px 14px 16px;
+			}
+
+			#edtFaqModal .nw-foot {
+				padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+			}
+
+			.qa-q {
+				font-size: 13px;
+			}
+
+			/* 窄屏没有 34px 缩进的余量，标签 / 答案 / 解析统一归零 */
+			.qa-tags,
+			.qa-a {
+				padding-left: 0;
+			}
+
+			.qa-a {
+				font-size: 12.5px;
+			}
+
+			.qa-exp {
+				margin-left: 0;
+			}
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+
+			.nw-fab-menu,
+			.nw-fab-item,
+			.nw-fab-caret,
+			.qa-card,
+			.qa-chip,
+			.qa-tag,
+			.qa-clear,
+			.qa-exp-panel,
+			.qa-exp-btn .arw,
+			.qa-sk::after {
+				transition-duration: .01ms !important;
+				animation-duration: .01ms !important;
+			}
+
+			.nw-fab-menu,
+			.nw-fab-item,
+			.qa-sk::after {
+				animation: none !important;
+			}
+		}
 	</style>
 
 </head>
@@ -13089,58 +20611,73 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			</div>
 
 			<!-- Cloudflare Workers/Pages 使用统计模块 -->
-			<div class="module cf-usage-module collapsed" id="cfUsageModule">
-				<div class="module-title" onclick="toggleModule(this)">
-					Workers/Pages 请求使用情况
+			<div class="module cf-usage-module collapsed" id="cfUsageModule" data-state="ok">
+				<div class="module-title" onclick="toggleModule(this); this.setAttribute('aria-expanded', this.parentElement.classList.contains('collapsed') ? 'false' : 'true');"
+					role="button" tabindex="0" aria-expanded="false"
+					onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleModule(this);this.setAttribute('aria-expanded', this.parentElement.classList.contains('collapsed') ? 'false' : 'true');}">
+					<span class="module-icon module-icon--usage" aria-hidden="true">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.7 18.4A7.5 7.5 0 1 1 17.3 18.4" stroke-width="2.4"/><path d="M12 13.1 15.9 9.2" stroke-width="2.1"/><circle cx="12" cy="13.1" r="1.75" fill="currentColor" stroke="none"/></svg>
+					</span>
+					<span class="module-label">W/P 请求使用情况</span>
+					<!-- 折叠/展开恒在的摘要 -->
+					<span class="cf-head-meta">
+						<b class="cf-head-pct" id="cfHeadPct">0.00%</b>
+						<i class="cf-head-rule"></i>
+						<span class="cf-head-nums"><b id="cfHeadUsed">0</b> / <span id="cfHeadMax">100,000</span></span>
+						<i class="cf-head-rule"></i>
+						<span class="cf-head-left">剩余 <b id="cfHeadLeft">100,000</b></span>
+					</span>
 					<svg class="collapse-icon" viewBox="0 0 24 24">
 						<path d="M7 10l5 5 5-5z" />
 					</svg>
 				</div>
-				<!-- 进度条 -->
-				<div>
-					<div class="cf-progress-bar">
-						<!-- Workers 进度条 (绿色) -->
-						<div class="cf-bar-segment cf-bar-green" id="cfWorkerBar" title="Workers 请求"></div>
-						<!-- Pages 进度条 (蓝色) -->
-						<div class="cf-bar-segment cf-bar-blue" id="cfPagesBar" title="Pages 请求"></div>
-						<!-- 总体百分比文字 (中央) -->
-						<div class="cf-percentage-center" id="cfPercentageCenter">0%</div>
-					</div>
+				<!-- 仅折叠时显示的 5px 细条 -->
+				<div class="cf-strip" aria-hidden="true">
+					<i class="s-w" style="width: 0%"></i><i class="s-p" style="width: 0%"></i>
 				</div>
 				<div class="module-content">
-					<div class="cf-usage-wrapper">
-						<!-- 使用统计卡片 -->
-						<div class="cf-stats-card">
-							<div class="cf-stats-grid">
-								<div class="cf-stat-item">
-									<div class="cf-stat-label">Workers 请求</div>
-									<div class="cf-stat-value cf-value-green" id="cfWorkerCount">-</div>
-								</div>
-								<div class="cf-stat-item">
-									<div class="cf-stat-label">Pages 请求</div>
-									<div class="cf-stat-value cf-value-blue" id="cfPagesCount">-</div>
-								</div>
-								<div class="cf-stat-item">
-									<div class="cf-stat-label">日配额</div>
-									<div class="cf-stat-value cf-value-orange" id="cfDailyQuota">100,000</div>
-								</div>
-							</div>
+					<div class="cf-detail">
+						<!-- 读数行 -->
+						<div class="cf-hero-top">
+							<div class="cf-hero-label">今日请求用量<span class="cf-state" id="cfStateText">轻载</span></div>
+							<div class="cf-hero-fig"><b id="cfHeroTotal">0</b><span>/ <span id="cfHeroMax">100,000</span></span></div>
 						</div>
-
-						<!-- 信息提示 -->
-						<div class="cf-info-box">
-							<div class="cf-info-icon">ℹ️</div>
-							<div class="cf-info-text">
-								<strong>每日请求数重置清零：</strong><br><span id="countdown" class="cf-highlight"><span
-										class="countdown-text">距离重置还有</span> <span class="countdown-numbers"
-										id="countdownHours">00</span><span class="countdown-text">小时</span><span
-										class="countdown-numbers" id="countdownMinutes">00</span><span
-										class="countdown-text">分</span><span class="countdown-numbers"
-										id="countdownSeconds">00</span><span
-										class="countdown-text">秒</span></span>，<br>北京时间 (UTC+8) <strong
-									class="cf-highlight">8:00</strong>重置，<br>今日使用情况总计：<strong class="cf-highlight"
-									id="cfTotalDisplay">-</strong>。
-							</div>
+						<!-- 主进度条 -->
+						<div class="cf-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+							aria-valuetext="暂无用量数据">
+							<div class="cf-seg cf-seg--w" style="width: 0%"></div>
+							<div class="cf-seg cf-seg--p" style="width: 0%"></div>
+						</div>
+						<!-- 明细账 -->
+						<div class="cf-lhead">
+							<span>项目</span><span>数量</span><span>占总量</span><span>占配额</span>
+						</div>
+						<ul class="cf-ledger">
+							<li>
+								<span class="k"><i style="background: var(--cf-green)"></i>Workers 请求 <small>边缘函数 / 代理</small></span>
+								<span class="v" id="cfWorkerCount">-</span>
+								<span class="s" id="cfWorkerShare">0%</span>
+								<span class="q" id="cfWorkerQuota">0%</span>
+							</li>
+							<li>
+								<span class="k"><i style="background: var(--cf-blue)"></i>Pages 请求 <small>静态站点 / 资源</small></span>
+								<span class="v" id="cfPagesCount">-</span>
+								<span class="s" id="cfPagesShare">0%</span>
+								<span class="q" id="cfPagesQuota">0%</span>
+							</li>
+							<li>
+								<span class="k"><i style="background: var(--cf-track); box-shadow: inset 0 0 0 1px var(--cf-line)"></i>剩余额度 <small>北京时间 8:00 重置</small></span>
+								<span class="v cf-left-value" id="cfLeftCount">-</span>
+								<span class="s">—</span>
+								<span class="q" id="cfLeftQuota">0%</span>
+							</li>
+						</ul>
+						<!-- 重置信息条 -->
+						<div class="cf-reset">
+							<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg></span>
+							<span class="txt">距每日重置 <span class="cd" id="countdown"><span id="countdownHours">00</span>:<span id="countdownMinutes">00</span>:<span id="countdownSeconds">00</span></span><span class="cf-reset-extra"> · 北京时间 <b>08:00</b> 清零 · 日配额 <b id="cfDailyQuota">100,000</b></span></span>
+							<span class="spacer"></span>
+							<span class="stamp" id="cfUpdatedAt">更新于 --:--</span>
 						</div>
 					</div>
 				</div>
@@ -13149,7 +20686,10 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			<!-- 网络信息模块 -->
 			<div class="module network-detail-collapsed">
 				<div class="module-title" onclick="toggleNetworkModule(this)">
-					🌍 当前网络信息
+					<span class="module-icon module-icon--network" aria-hidden="true">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11.4" cy="12.4" r="7.6" fill="currentColor" fill-opacity=".09"/><circle cx="11.4" cy="12.4" r="7.6"/><path d="M3.8 12.4h15.2" opacity=".5"/><path d="M11.4 4.8a3.3 7.6 0 0 0 0 15.2 3.3 7.6 0 0 0 0-15.2Z" opacity=".5"/></svg>
+					</span>
+					<span class="module-label">当前网络信息</span>
 					<svg class="collapse-icon" viewBox="0 0 24 24" style="transform: rotate(90deg);">
 						<path d="M7 10l5 5 5-5z" />
 					</svg>
@@ -13239,7 +20779,10 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			<!-- 模块1: 订阅链接 -->
 			<div class="module">
 				<div class="module-title" onclick="toggleModule(this)">
-					📋 获取节点链接
+					<span class="module-icon module-icon--link" aria-hidden="true">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 13.8a4.2 4.2 0 0 0 5.94 0l2.9-2.9a4.2 4.2 0 0 0-5.94-5.94l-1.4 1.4"/><path d="M13.8 10.2a4.2 4.2 0 0 0-5.94 0l-2.9 2.9a4.2 4.2 0 0 0 5.94 5.94l1.4-1.4" opacity=".55"/></svg>
+					</span>
+					<span class="module-label">获取节点链接</span>
 					<svg class="collapse-icon" viewBox="0 0 24 24">
 						<path d="M7 10l5 5 5-5z" />
 					</svg>
@@ -13264,8 +20807,14 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				<div class="form-group">
 					<div class="label-with-hint">
 						<label for="subLink">自适应订阅</label>
-						<button type="button" class="inline-hint-btn" title="查看订阅鉴权 TOKEN 说明"
-							onclick="showAuthTokenHelpModal('token')" aria-label="查看订阅鉴权 TOKEN 说明">!</button>
+						<button type="button" class="inline-hint-btn"
+							onclick="showAuthTokenHelpModal('token')" aria-label="查看订阅鉴权 TOKEN 说明">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+								stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<circle cx="12" cy="12" r="10" />
+								<path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" />
+								<line x1="12" y1="17" x2="12" y2="17.01" />
+							</svg>怎么改?</button>
 					</div>
 					<div class="input-wrapper subscription-link-wrapper">
 						<input type="password" id="subLink" autocomplete="off" title="自适应订阅" readonly>
@@ -13319,7 +20868,10 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			<!-- 模块2: 编辑订阅生成 -->
 			<div class="module" id="preferredSubscriptionModule">
 				<div class="module-title non-collapsible">
-					⚡️ 优选订阅生成
+					<span class="module-icon module-icon--bolt" aria-hidden="true">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.6 3.1 6.5 12.9h4.4l-1.4 8 7.1-9.8h-4.4l1.4-8Z" fill="currentColor" fill-opacity=".12"/></svg>
+					</span>
+					<span class="module-label">优选订阅生成</span>
 				</div>
 				<div class="module-content">
 
@@ -13378,8 +20930,14 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 					<div id="customIPSection" class="form-group hidden-section">
 						<div class="label-with-hint">
 							<label for="customIPs">自定义优选</label>
-							<button type="button" class="inline-hint-btn" title="查看自定义优选 填写说明"
-								onclick="showAuthTokenHelpModal('customIPs')" aria-label="查看自定义优选 填写说明">!</button>
+							<button type="button" class="inline-hint-btn"
+								onclick="showAuthTokenHelpModal('customIPs')" aria-label="查看自定义优选 填写说明">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+									stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<circle cx="12" cy="12" r="10" />
+									<path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" />
+									<line x1="12" y1="17" x2="12" y2="17.01" />
+								</svg>怎么填?</button>
 						</div>
 						<div class="line-editor line-editor-wrap" id="subCustomEditor">
 							<div class="gutter" aria-hidden="true">
@@ -13390,7 +20948,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 									<div class="shade-line"></div>
 								</div>
 								<pre class="line-highlight" aria-hidden="true"></pre>
-								<textarea id="customIPs" title="自定义优选地址" wrap="soft" placeholder="www.visa.cn#优选域名
+								<textarea id="customIPs" title="自定义优选地址" wrap="soft" placeholder="cf.090227.xyz#优选域名
 104.24.0.232:8443#优选IPv4
 [2606:4700::]:2053#优选IPv6" onchange="markModified('sub')"></textarea>
 							</div>
@@ -13434,7 +20992,10 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			<!-- 模块3: 详细配置信息 -->
 			<div class="module collapsed advanced-module mode-always-visible">
 				<div class="module-title" onclick="toggleModule(this)">
-					⚙️ 详细配置信息
+					<span class="module-icon module-icon--config" aria-hidden="true">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.4h5.1M14.7 7.4H20" opacity=".3" stroke-width="1.9"/><circle cx="11.7" cy="7.4" r="2.7" fill="currentColor" stroke="none"/><path d="M4 16.6h8.2M16 16.6H20" opacity=".3" stroke-width="1.9"/><circle cx="14.1" cy="16.6" r="2.7" fill="currentColor" stroke="none"/></svg>
+					</span>
+					<span class="module-label">详细配置信息</span>
 					<svg class="collapse-icon" viewBox="0 0 24 24">
 						<path d="M7 10l5 5 5-5z" />
 					</svg>
@@ -13454,8 +21015,14 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 					<div class="form-group">
 						<div class="label-with-hint">
 							<label for="nodeUUID">UUID</label>
-							<button type="button" class="inline-hint-btn" title="查看 UUID 说明"
-								onclick="showAuthTokenHelpModal('uuid')" aria-label="查看 UUID 说明">!</button>
+							<button type="button" class="inline-hint-btn"
+								onclick="showAuthTokenHelpModal('uuid')" aria-label="查看 UUID 说明">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+									stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<circle cx="12" cy="12" r="10" />
+									<path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" />
+									<line x1="12" y1="17" x2="12" y2="17.01" />
+								</svg>怎么改?</button>
 						</div>
 						<input type="text" id="nodeUUID" title="用于节点验证的UUID 仅可通过 'UUID'环境变量 进行修改" readonly>
 					</div>
@@ -13496,8 +21063,25 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 							<select id="transport" title="传输协议" onchange="handleTransportChange()">
 								<option value="ws">WebSocket 速度快！(适合大多数场景)</option>
 								<option value="xhttp">XHTTP 长连接不断流！(适合AI长思考、单线程下载)</option>
-								<option value="grpc">gRPC 花里胡笑！</option>
+								<!--<option value="grpc">gRPC 花里胡笑！</option>-->
 							</select>
+						</div>
+
+						<div class="form-group xmux-row" id="xmuxRow" style="display: none;">
+							<label class="xmux-row-label" for="xmuxEnabled">连接复用</label>
+							<div class="xmux-row-body">
+								<div class="checkbox-group">
+									<input type="checkbox" id="xmuxEnabled"
+										title="XHTTP 传输协议下复用 HTTP 连接，减少连接建立与握手开销"
+										onchange="handleXmuxEnabledChange(event)">
+									<label for="xmuxEnabled" class="checkbox-label"
+										title="XHTTP 传输协议下复用 HTTP 连接，减少连接建立与握手开销">启用</label>
+								</div>
+								<div class="xmux-controls">
+									<button type="button" class="btn btn-xmux-detail xmux-detail-btn" id="xmuxDetailBtn"
+										onclick="openXmuxModal()">⚙️ 参数配置</button>
+								</div>
+							</div>
 						</div>
 
 						<div class="form-group mobile-half" id="grpcModeGroup" style="display: none;">
@@ -13521,6 +21105,22 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 							</div>
 						</div>
 
+						<div class="form-group mobile-half" id="alpnGroup" style="display: none;">
+							<label for="alpn"
+								title="ALPN（Application-Layer Protocol Negotiation）应用层协议协商。&#10;默认「客户端自动协商」由客户端自行决定协议，兼容性最佳。&#10;手动指定后节点将固定使用所选协议集，若与客户端或网络环境不兼容，最坏情况会导致节点无法连接。">ALPN</label>
+							<select id="alpn"
+								title="ALPN（Application-Layer Protocol Negotiation）应用层协议协商。&#10;默认「客户端自动协商」由客户端自行决定协议，兼容性最佳。&#10;手动指定后节点将固定使用所选协议集，若与客户端或网络环境不兼容，最坏情况会导致节点无法连接。"
+								onchange="handleALPNChange(event)">
+								<option value="">客户端自动协商</option>
+								<option value="h3">h3</option>
+								<option value="h2">h2</option>
+								<option value="http/1.1">http/1.1</option>
+								<option value="h3,h2">h3,h2</option>
+								<option value="h2,http/1.1">h2,http/1.1</option>
+								<option value="h3,h2,http/1.1">h3,h2,http/1.1</option>
+							</select>
+						</div>
+
 						<div class="form-group mobile-half" id="fingerprintGroup">
 							<label for="fingerprint">指纹伪装</label>
 							<select id="fingerprint" title="浏览器指纹"
@@ -13535,22 +21135,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 								<option value="qq">qq</option>
 								<option value="random">random</option>
 								<option value="randomized">randomized</option>
-							</select>
-						</div>
-
-						<div class="form-group mobile-half" id="alpnGroup" style="display: none;">
-							<label for="alpn"
-								title="ALPN（Application-Layer Protocol Negotiation）应用层协议协商。&#10;默认「客户端自动协商」由客户端自行决定协议，兼容性最佳。&#10;手动指定后节点将固定使用所选协议集，若与客户端或网络环境不兼容，最坏情况会导致节点无法连接。">ALPN</label>
-							<select id="alpn"
-								title="ALPN（Application-Layer Protocol Negotiation）应用层协议协商。&#10;默认「客户端自动协商」由客户端自行决定协议，兼容性最佳。&#10;手动指定后节点将固定使用所选协议集，若与客户端或网络环境不兼容，最坏情况会导致节点无法连接。"
-								onchange="handleALPNChange(event)">
-								<option value="">客户端自动协商</option>
-								<option value="h3">h3</option>
-								<option value="h2">h2</option>
-								<option value="http/1.1">http/1.1</option>
-								<option value="h3,h2">h3,h2</option>
-								<option value="h2,http/1.1">h2,http/1.1</option>
-								<option value="h3,h2,http/1.1">h3,h2,http/1.1</option>
 							</select>
 						</div>
 					</div>
@@ -13626,14 +21210,27 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			<!-- 模块3.5: ECH 设置(实验性质) -->
 			<div class="module collapsed advanced-module mode-always-visible" id="echModule" style="display: none;">
 				<div class="module-title" onclick="toggleModule(this)">
-					🔐 Encrypted Client Hello
+					<span class="module-icon module-icon--ech" aria-hidden="true">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="10.1" width="15.2" height="9.8" rx="3.2" fill="currentColor" fill-opacity=".09"/><rect x="4.4" y="10.1" width="15.2" height="9.8" rx="3.2"/><path d="M8.1 10.1V7.8a3.9 3.9 0 0 1 7.8 0v2.3"/><circle cx="12" cy="14.3" r="1.4" fill="currentColor" stroke="none"/><path d="M12 15.5v1.9"/></svg>
+					</span>
+					<span class="module-label">Encrypted Client Hello</span>
 					<svg class="collapse-icon" viewBox="0 0 24 24">
 						<path d="M7 10l5 5 5-5z" />
 					</svg>
 				</div>
 				<div class="module-content">
 					<div class="form-group">
-						<label>ECH 设置</label>
+						<div class="label-with-hint">
+							<label>ECH 设置</label>
+							<button type="button" class="inline-hint-btn"
+								onclick="showECHHelpModal()" aria-label="查看 ECH 说明">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+									stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<circle cx="12" cy="12" r="10" />
+									<path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" />
+									<line x1="12" y1="17" x2="12" y2="17.01" />
+								</svg>这是啥?</button>
+						</div>
 						<div class="input-wrapper">
 							<div class="checkbox-group">
 								<input type="checkbox" id="enableECH"
@@ -13647,72 +21244,48 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 
 					<div class="form-group" id="echDNSGroup" title="用于获取 EchConfig 的DNS服务"
 						style="display: none; align-items: start;">
-						<label for="echDNSSelect" style="padding-top: 10px;">EchConfig DNS服务</label>
-						<div class="input-wrapper" style="flex-direction: column; align-items: stretch;">
-							<select id="echDNSSelect" style="display: none;" onchange="onEchDNSSelectChange()">
-								<option value="udp://208.67.220.220:443" data-region="international">
-									udp://208.67.220.220:443（OpenDNS）</option>
-								<option value="udp://149.112.112.112:9953" data-region="international">
-									udp://149.112.112.112:9953（Quad9）</option>
-								<option value="udp://45.90.28.0:5353" data-region="international">
-									udp://45.90.28.0:5353（NextDNS）</option>
-								<option value="udp://188.166.206.224:5003" data-region="international">
-									udp://188.166.206.224:5003（Tiarap）</option>
-								<option value="https://doh.applied-privacy.net/query" data-region="international">
-									https://doh.applied-privacy.net/query（Applied Privacy DoH）</option>
-								<option value="https://odvr.nic.cz/doh" data-region="international">
-									https://odvr.nic.cz/doh（CZ.NIC DoH）</option>
-								<option value="https://dns.alidns.com/dns-query" data-region="domestic">
-									https://dns.alidns.com/dns-query（阿里 DoH：国内DNS需搭配设置ECH解析域名，是否可用需自行验证）小白推荐选这个！！！
-								</option>
-								<option value="https://sm2.doh.pub/dns-query" data-region="domestic">
-									https://sm2.doh.pub/dns-query（腾讯国密 DoH：国内DNS需搭配设置ECH解析域名，是否可用需自行验证）</option>
-								<option value="https://doh.360.cn/dns-query" data-region="domestic">
-									https://doh.360.cn/dns-query（360 DoH：国内DNS需搭配设置ECH解析域名，是否可用需自行验证）</option>
-								<option value="https://doh.onedns.net/dns-query" data-region="domestic">
-									https://doh.onedns.net/dns-query（OneDNS DoH：国内DNS需搭配设置ECH解析域名，是否可用需自行验证）</option>
-								<option value="custom">自定义</option>
-							</select>
-							<input type="text" id="echDNSCustomInput" title="自定义ECH DNS服务"
-								placeholder="udp://... 或 https://..." onchange="onEchDNSCustomInput()"
-								style="display: none; margin-top: 8px;">
-							<input type="hidden" id="echDNSValue">
+						<label for="echDNSInput" style="padding-top: 10px;">EchConfig DNS服务</label>
+						<div class="ech-picker-box">
+							<input type="text" id="echDNSInput" title="EchConfig DNS服务"
+								placeholder="udp://... 或 https://..." autocomplete="off" spellcheck="false"
+								oninput="onEchDNSInput()" onchange="onEchDNSInput()">
+							<button type="button" class="proxyip-picker-trigger" id="echDNSPresetTrigger"
+								aria-haspopup="listbox" aria-expanded="false" aria-controls="echDNSPresetPanel"
+								title="从常用 DNS 服务中选择">
+								<svg class="proxyip-picker-chev" width="16" height="16" viewBox="0 0 24 24" fill="none"
+									stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+									<polyline points="6 9 12 15 18 9" />
+								</svg>
+							</button>
+							<div class="proxyip-picker-panel" id="echDNSPresetPanel" role="listbox"
+								aria-label="选择 EchConfig DNS 服务"></div>
 						</div>
+						<input type="hidden" id="echDNSValue">
 					</div>
 
 					<div class="form-group" id="echSNIGroup"
 						title="用于解析 EchConfig 的域名，并非ECH伪装域名！CF ECH伪装域名均为 cloudflare-ech.com ！！！"
 						style="display: none; align-items: start;">
-						<label for="echSNISelect" style="padding-top: 10px;">EchConfig 解析域名</label>
-						<div class="input-wrapper" style="flex-direction: column; align-items: stretch;">
-							<select id="echSNISelect" style="display: none;" onchange="onEchSNISelectChange()">
-								<option value="__AUTO__">自动获取（使用节点的伪装域名解析 EchConfig）</option>
-								<option value="cloudflare-ech.com">cloudflare-ech.com（Cloudflare ECH域名）小白推荐选这个！！！
-								</option>
-								<option value="crypto.cloudflare.com">crypto.cloudflare.com（Cloudflare密码学服务）</option>
-								<option value="encryptedsni.com">encryptedsni.com（Cloudflare加密SNI）</option>
-								<option value="icook.hk">icook.hk（愛料理 HK）</option>
-								<option value="cm.edu.kg">cm.edu.kg（CM科技大学）</option>
-								<option value="godotengine.org">godotengine.org（Godot 开源游戏引擎）</option>
-								<option value="www.britannica.com">www.britannica.com（大英百科全书）</option>
-								<option value="www.prometheus.io">www.prometheus.io（Prometheus 监控系统）</option>
-								<option value="www.kyocera.com">www.kyocera.com（Kyocera 集团官网）</option>
-								<option value="celestia.org">celestia.org（Celestia 模块化区块链）</option>
-								<option value="lido.fi">lido.fi（Lido 流动质押）</option>
-								<option value="custom">自定义</option>
-							</select>
-							<input type="text" id="echSNICustomInput" title="自定义ECH 解析域名"
-								placeholder="cloudflare-ech.com" onchange="onEchSNICustomInput()"
-								style="display: none; margin-top: 8px;">
-							<input type="hidden" id="echSNIValue">
+						<label for="echSNIInput" style="padding-top: 10px;">EchConfig 解析域名</label>
+						<div class="ech-picker-box">
+							<input type="text" id="echSNIInput" class="ech-auto-mode" title="EchConfig 解析域名"
+								placeholder="自动获取（使用节点的伪装域名解析 EchConfig）" autocomplete="off"
+								spellcheck="false" oninput="onEchSNIInput()" onchange="onEchSNIChange()">
+							<button type="button" class="proxyip-picker-trigger" id="echSNIPresetTrigger"
+								aria-haspopup="listbox" aria-expanded="false" aria-controls="echSNIPresetPanel"
+								title="从常用 ECH 解析域名中选择">
+								<svg class="proxyip-picker-chev" width="16" height="16" viewBox="0 0 24 24" fill="none"
+									stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+									<polyline points="6 9 12 15 18 9" />
+								</svg>
+							</button>
+							<div class="proxyip-picker-panel" id="echSNIPresetPanel" role="listbox"
+								aria-label="选择 EchConfig 解析域名"></div>
 						</div>
+						<input type="hidden" id="echSNIValue">
 					</div>
 
 					<div class="module-footer">
-						<button type="button" class="btn btn-ech-help" onclick="showECHHelpModal()"
-							title="了解 ECH 的相关信息">
-							💡 为什么需要ECH？ECH又是什么？
-						</button>
 						<div class="btn-group">
 							<button type="button" class="btn btn-secondary" onclick="cancelEdit('ech')" disabled
 								id="cancelEchBtn">取消</button>
@@ -13726,7 +21299,10 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			<!-- 模块4: 反代落地设置 -->
 			<div class="module collapsed advanced-module">
 				<div class="module-title" onclick="toggleModule(this)">
-					🌐 Cloudflare CDN 访问设置
+					<span class="module-icon module-icon--cdn" aria-hidden="true">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 18.5h9.2a4.2 4.2 0 0 0 .4-8.38 6.2 6.2 0 0 0-11.9.9A4 4 0 0 0 7.5 18.5Z" fill="currentColor" fill-opacity=".08"/><path d="M12.5 11.3v4.2"/><path d="M10.7 13.6 12.5 15.4 14.3 13.6"/></svg>
+					</span>
+					<span class="module-label">Cloudflare CDN 访问设置</span>
 					<svg class="collapse-icon" viewBox="0 0 24 24">
 						<path d="M7 10l5 5 5-5z" />
 					</svg>
@@ -13734,7 +21310,17 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				<div class="module-content">
 
 					<div class="form-group">
-						<label for="proxyMode">反代模式</label>
+						<div class="label-with-hint">
+							<label for="proxyMode">反代模式</label>
+							<button type="button" class="inline-hint-btn"
+								onclick="showProxyIPHelpModal()" aria-label="查看 PROXYIP 说明">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+									stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<circle cx="12" cy="12" r="10" />
+									<path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" />
+									<line x1="12" y1="17" x2="12" y2="17.01" />
+								</svg>这是啥?</button>
+						</div>
 						<select id="proxyMode" title="反代模式" onchange="updateProxyMode()">
 							<option value="auto">PROXYIP</option>
 							<option value="other">其他代理</option>
@@ -13745,8 +21331,271 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 						<div class="form-group">
 							<label for="proxyIP">PROXYIP</label>
 							<div class="input-wrapper">
-								<input type="text" id="proxyIP" title="PROXYIP" placeholder="proxyip.cmliussss.net"
-									onchange="processProxyIP()" oninput="processProxyIP()">
+								<div class="proxyip-input-box">
+									<input type="text" id="proxyIP" title="PROXYIP" placeholder="proxyip.cmliussss.net"
+										autocomplete="off" spellcheck="false" onchange="processProxyIP()"
+										oninput="processProxyIP()">
+								<button type="button" class="proxyip-picker-trigger" id="proxyIPPresetTrigger"
+									aria-haspopup="listbox" aria-expanded="false" aria-controls="proxyIPPresetPanel"
+									title="从常用 PROXYIP 域名中选择">
+										<svg class="proxyip-picker-chev" width="16" height="16" viewBox="0 0 24 24" fill="none"
+											stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+											<polyline points="6 9 12 15 18 9" />
+										</svg>
+									</button>
+									<div class="proxyip-picker-panel" id="proxyIPPresetPanel" role="listbox"
+										aria-label="选择 PROXYIP 预设">
+										<div class="proxyip-picker-scroll">
+											<div class="proxyip-picker-group">
+												<div class="proxyip-picker-group-label accent">✨ 推荐</div>
+												<button type="button" class="proxyip-picker-item recommended is-selected"
+													role="option" aria-selected="true" data-domain="ProxyIP.CMLiussss.net">
+													<span class="proxyip-picker-flag">🌐</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">全球</span>
+														<span class="proxyip-picker-domain">ProxyIP.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+											</div>
+											<div class="proxyip-picker-group">
+												<div class="proxyip-picker-group-label">亚洲 <span class="proxyip-picker-count">5</span></div>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.HK.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇭🇰</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">香港</span>
+														<span class="proxyip-picker-domain">ProxyIP.HK.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.SG.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇸🇬</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">新加坡</span>
+														<span class="proxyip-picker-domain">ProxyIP.SG.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.JP.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇯🇵</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">日本</span>
+														<span class="proxyip-picker-domain">ProxyIP.JP.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.KR.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇰🇷</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">韩国</span>
+														<span class="proxyip-picker-domain">ProxyIP.KR.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.IN.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇮🇳</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">印度</span>
+														<span class="proxyip-picker-domain">ProxyIP.IN.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+											</div>
+											<div class="proxyip-picker-group">
+												<div class="proxyip-picker-group-label">欧洲 <span class="proxyip-picker-count">10</span></div>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.GB.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇬🇧</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">英国</span>
+														<span class="proxyip-picker-domain">ProxyIP.GB.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.FR.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇫🇷</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">法国</span>
+														<span class="proxyip-picker-domain">ProxyIP.FR.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.DE.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇩🇪</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">德国</span>
+														<span class="proxyip-picker-domain">ProxyIP.DE.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.NL.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇳🇱</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">荷兰</span>
+														<span class="proxyip-picker-domain">ProxyIP.NL.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.SE.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇸🇪</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">瑞典</span>
+														<span class="proxyip-picker-domain">ProxyIP.SE.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.FI.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇫🇮</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">芬兰</span>
+														<span class="proxyip-picker-domain">ProxyIP.FI.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.PL.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇵🇱</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">波兰</span>
+														<span class="proxyip-picker-domain">ProxyIP.PL.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.RU.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇷🇺</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">俄罗斯</span>
+														<span class="proxyip-picker-domain">ProxyIP.RU.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.CH.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇨🇭</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">瑞士</span>
+														<span class="proxyip-picker-domain">ProxyIP.CH.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.LV.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇱🇻</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">拉脱维亚</span>
+														<span class="proxyip-picker-domain">ProxyIP.LV.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+											</div>
+											<div class="proxyip-picker-group">
+												<div class="proxyip-picker-group-label">北美 <span class="proxyip-picker-count">2</span></div>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.US.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇺🇸</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">美国</span>
+														<span class="proxyip-picker-domain">ProxyIP.US.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+												<button type="button" class="proxyip-picker-item" role="option" aria-selected="false"
+													data-domain="ProxyIP.CA.CMLiussss.net">
+													<span class="proxyip-picker-flag">🇨🇦</span>
+													<span class="proxyip-picker-body">
+														<span class="proxyip-picker-name">加拿大</span>
+														<span class="proxyip-picker-domain">ProxyIP.CA.CMLiussss.net</span>
+													</span>
+													<svg class="proxyip-picker-check" width="16" height="16" viewBox="0 0 24 24"
+														fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+														stroke-linejoin="round">
+														<polyline points="20 6 9 17 4 12" />
+													</svg>
+												</button>
+											</div>
+										</div>
+										<div class="proxyip-picker-foot">💡 也可直接在输入框中填写任意 PROXYIP 域名 / IP</div>
+									</div>
+								</div>
 								<div class="checkbox-group">
 									<input type="checkbox" id="autoProxy" title="启用自动获取: 使用默认内置的PROXYIP"
 										onchange="toggleAutoProxy(); markModified('proxy')">
@@ -13853,19 +21702,10 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 					</div>
 
 					<div class="module-footer">
-						<button type="button" class="btn btn-proxyip-help" onclick="showProxyIPHelpModal()"
-							title="了解 ProxyIP 的相关信息">
-							💡 为什么需要反代？PROXYIP又是什么？
-						</button>
 						<button type="button" class="btn btn-ech-help btn-path-template-config"
 							id="pathTemplateConfigBtn" onclick="showPathTemplateConfigModal()"
 							style="display: none; padding: 10px 16px;" title="配置路径模板">
 							⚙️ 路径模板配置
-						</button>
-						<button type="button" class="btn btn-search-proxy" id="getMoreProxyIPBtn"
-							onclick="showGetMoreProxyIPModal()" style="display: none; padding: 10px 16px;"
-							title="从 ProxyIP 列表中选择可用的代理">
-							🗺️ 获取更多 PROXYIP
 						</button>
 						<button type="button" class="btn btn-search-proxy" id="exploreSocks5Btn" hidden
 							onclick="showExploreSocks5Modal()" style="display: none; padding: 10px 16px;"
@@ -13895,7 +21735,10 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			<!-- 模块5: 订阅转换配置 -->
 			<div class="module collapsed advanced-module">
 				<div class="module-title" onclick="toggleModule(this)">
-					🔄 订阅转换配置
+					<span class="module-icon module-icon--convert" aria-hidden="true">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 8.7h12"/><path d="M13.4 6.1 16.4 8.7 13.4 11.3"/><path d="M19.8 15.3H7.8"/><path d="M10.6 12.7 7.6 15.3 10.6 17.9"/></svg>
+					</span>
+					<span class="module-label">订阅转换配置</span>
 					<svg class="collapse-icon" viewBox="0 0 24 24">
 						<path d="M7 10l5 5 5-5z" />
 					</svg>
@@ -14011,7 +21854,10 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			<!-- 模块6: 消息通知设置 -->
 			<div class="module collapsed advanced-module">
 				<div class="module-title" onclick="toggleModule(this)">
-					🔔 消息通知设置
+					<span class="module-icon module-icon--notify" aria-hidden="true">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 9.5a5.9 5.9 0 1 0-11.8 0c0 4.2-1.7 5.5-1.7 5.5h15.2s-1.7-1.3-1.7-5.5Z" fill="currentColor" fill-opacity=".09"/><path d="M9.7 18.2a2.6 2.6 0 0 0 4.6 0"/></svg>
+					</span>
+					<span class="module-label">消息通知设置</span>
 					<svg class="collapse-icon" viewBox="0 0 24 24">
 						<path d="M7 10l5 5 5-5z" />
 					</svg>
@@ -14063,7 +21909,10 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			<!-- 模块7: 查看所有日志 -->
 			<div class="module collapsed advanced-module">
 				<div class="module-title" onclick="toggleModule(this); loadLogsOnExpand(this)">
-					📋 查看操作日志
+					<span class="module-icon module-icon--log" aria-hidden="true">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 5.6v12.8" opacity=".28"/><circle cx="6.2" cy="7.4" r="1.5" fill="currentColor" stroke="none"/><circle cx="6.2" cy="12" r="1.5" fill="currentColor" stroke="none" opacity=".45"/><circle cx="6.2" cy="16.6" r="1.5" fill="currentColor" stroke="none" opacity=".45"/><path d="M10.4 7.4h8.2"/><path d="M10.4 12h8.2" opacity=".5"/><path d="M10.4 16.6h8.2" opacity=".5"/></svg>
+					</span>
+					<span class="module-label">查看操作日志</span>
 					<svg class="collapse-icon" viewBox="0 0 24 24">
 						<path d="M7 10l5 5 5-5z" />
 					</svg>
@@ -14111,7 +21960,8 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 					</svg>
 				</a>
 				<!-- Telegram 链接 -->
-				<a href="https://t.me/AngelaNexus" target="_blank" rel="noopener" class="social-link" title="Telegram">
+				<a href="https://t.me/AngelaNexus" target="_blank" rel="noopener" class="social-link" title="Telegram"
+					id="tgEasterEggLink">
 					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 						<path fill="currentColor"
 							d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12a12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472c-.18 1.898-.962 6.502-1.36 8.627c-.168.9-.499 1.201-.82 1.23c-.696.065-1.225-.46-1.9-.902c-1.056-.693-1.653-1.124-2.678-1.8c-1.185-.78-.417-1.21.258-1.91c.177-.184 3.247-2.977 3.307-3.23c.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345c-.48.33-.913.49-1.302.48c-.428-.008-1.252-.241-1.865-.44c-.752-.245-1.349-.374-1.297-.789c.027-.216.325-.437.893-.663c3.498-1.524 5.83-2.529 6.998-3.014c3.332-1.386 4.025-1.627 4.476-1.635z" />
@@ -14133,12 +21983,177 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		</div>
 	</div>
 
+	<!-- TG WEB 代理彩蛋弹窗（页脚 Telegram 图标长按 1s 触发） -->
+	<div class="modal-overlay" id="tgEasterEggModal" onclick="tgEasterEggClose(event)">
+		<div class="modal tg-proxy-modal" role="dialog" aria-modal="true" aria-labelledby="tgEasterEggTitle"
+			onclick="event.stopPropagation()">
+			<div class="tg-proxy-sheet">
+				<div class="tg-proxy-head">
+					<span class="tg-proxy-chip" aria-hidden="true">
+						<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+							<path fill="currentColor"
+								d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12a12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472c-.18 1.898-.962 6.502-1.36 8.627c-.168.9-.499 1.201-.82 1.23c-.696.065-1.225-.46-1.9-.902c-1.056-.693-1.653-1.124-2.678-1.8c-1.185-.78-.417-1.21.258-1.91c.177-.184 3.247-2.977 3.307-3.23c.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345c-.48.33-.913.49-1.302.48c-.428-.008-1.252-.241-1.865-.44c-.752-.245-1.349-.374-1.297-.789c.027-.216.325-.437.893-.663c3.498-1.524 5.83-2.529 6.998-3.014c3.332-1.386 4.025-1.627 4.476-1.635z" />
+						</svg>
+					</span>
+					<div class="tg-proxy-head-text">
+						<p class="tg-proxy-eyebrow">隐藏彩蛋 · EASTER EGG</p>
+						<h2 class="tg-proxy-title" id="tgEasterEggTitle">Telegram Web 代理</h2>
+						<p class="tg-proxy-subtitle">扫码或复制链接，导入到任意客户端</p>
+					</div>
+					<button type="button" class="tg-proxy-close" aria-label="关闭" onclick="tgEasterEggClose()">
+						<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">
+							<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+								d="M6 6l12 12M18 6L6 18" />
+						</svg>
+					</button>
+				</div>
+				<div class="tg-proxy-body">
+					<div class="tg-proxy-qrrow">
+						<div class="tg-proxy-qrblock">
+							<div class="tg-proxy-qrtile">
+								<div class="tg-proxy-qr" id="tgEasterEggQr"></div>
+							</div>
+							<p class="tg-proxy-qrcap">在 Telegram 内扫码</p>
+						</div>
+						<div class="tg-proxy-meta">
+							<div class="tg-proxy-metaline">
+								<span class="tg-proxy-metalabel">服务器 SERVER</span>
+								<span class="tg-proxy-metavalue" id="tgEasterEggServer">—</span>
+							</div>
+							<div class="tg-proxy-metaline">
+								<span class="tg-proxy-metalabel">密钥 SECRET</span>
+								<span class="tg-proxy-metavalue" id="tgEasterEggSecret">—</span>
+							</div>
+						</div>
+					</div>
+					<div class="tg-proxy-fields">
+						<div class="tg-proxy-field" role="button" tabindex="0" title="点击复制 tg:// 深度链接"
+							onclick="tgEasterEggCopyRow(this)" onkeydown="tgEasterEggCopyRowKey(event, this)">
+							<div class="tg-proxy-field-head">
+								<span class="tg-proxy-field-label">tg:// 深度链接</span>
+								<span class="tg-proxy-field-hint">点击整行复制</span>
+							</div>
+							<div class="tg-proxy-field-inputwrap">
+								<input type="text" class="tg-proxy-input" id="tgEasterEggImportInput" readonly
+									spellcheck="false" aria-label="tg:// 深度链接">
+								<span class="tg-proxy-copy" aria-hidden="true">
+									<svg class="tg-proxy-copy-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+										<rect x="9" y="9" width="11" height="11" rx="2" fill="none"
+											stroke="currentColor" stroke-width="2" />
+										<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+											d="M15 5.5A1.5 1.5 0 0 0 13.5 4H6a1.5 1.5 0 0 0-1.5 1.5v7A1.5 1.5 0 0 0 6 14" />
+									</svg>
+									<svg class="tg-proxy-check-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+										<path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+											stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7" />
+									</svg>
+								</span>
+								<span class="tg-proxy-field-progress" aria-hidden="true"></span>
+							</div>
+						</div>
+						<div class="tg-proxy-field" role="button" tabindex="0" title="点击复制 https:// 分享链接"
+							onclick="tgEasterEggCopyRow(this)" onkeydown="tgEasterEggCopyRowKey(event, this)">
+							<div class="tg-proxy-field-head">
+								<span class="tg-proxy-field-label">https:// 分享链接</span>
+								<span class="tg-proxy-field-hint">点击整行复制</span>
+							</div>
+							<div class="tg-proxy-field-inputwrap">
+								<input type="text" class="tg-proxy-input" id="tgEasterEggShareInput" readonly
+									spellcheck="false" aria-label="https:// 分享链接">
+								<span class="tg-proxy-copy" aria-hidden="true">
+									<svg class="tg-proxy-copy-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+										<rect x="9" y="9" width="11" height="11" rx="2" fill="none"
+											stroke="currentColor" stroke-width="2" />
+										<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+											d="M15 5.5A1.5 1.5 0 0 0 13.5 4H6a1.5 1.5 0 0 0-1.5 1.5v7A1.5 1.5 0 0 0 6 14" />
+									</svg>
+									<svg class="tg-proxy-check-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+										<path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+											stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7" />
+									</svg>
+								</span>
+								<span class="tg-proxy-field-progress" aria-hidden="true"></span>
+							</div>
+						</div>
+					</div>
+				</div>
+				<div class="tg-proxy-foot">
+					<button type="button" class="tg-proxy-import" onclick="importTGWebProxy()">
+						<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">
+							<path fill="currentColor"
+								d="M21.9 3.4a1.2 1.2 0 0 0-1.3-.2L2.7 10.6c-.9.4-.9 1.6.1 1.9l4.6 1.5l1.7 5.4c.3.9 1.4 1.1 2 .4l2.5-2.7l4.4 3.2c.7.5 1.7.1 1.9-.8l2.5-14.9c.1-.5-.1-.9-.5-1.2zM9.6 13.2l7.6-4.7l-6.2 5.6l-.3 3.1l-1.1-4z" />
+						</svg>
+						<span>一键导入 TG WEB 代理</span>
+					</button>
+					<p class="tg-proxy-credit">代理实现基于开源项目
+						<a class="tg-proxy-credit-link" href="https://github.com/ToiCF/CF-Workers-TGProxy"
+							target="_blank" rel="noopener noreferrer">ToiCF / CF-Workers-TGProxy</a>
+					</p>
+				</div>
+			</div>
+		</div>
+	</div>
+
 	<!-- 二维码弹窗 -->
 	<div class="modal-overlay" id="qrcodeModal" onclick="closeQRCode(event)">
-		<div class="modal" onclick="event.stopPropagation()">
-			<button type="button" class="modal-close" onclick="closeQRCode()">×</button>
-			<div id="qrcodeContainer" class="qrcode-container"></div>
-			<button type="button" class="btn btn-primary btn-close-modal" onclick="closeQRCode()">关闭</button>
+		<div class="modal qr-modal" onclick="event.stopPropagation()">
+			<div class="qr-modal-hd">
+				<div class="qr-modal-icon" aria-hidden="true">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+						stroke-linecap="round" stroke-linejoin="round">
+						<rect x="3" y="3" width="7" height="7" rx="1.4" />
+						<rect x="14" y="3" width="7" height="7" rx="1.4" />
+						<rect x="3" y="14" width="7" height="7" rx="1.4" />
+						<path d="M14 14h3v3h-3zM20 14h1M14 20h3M20 18v3" />
+					</svg>
+				</div>
+				<div class="qr-modal-titles">
+					<h2 class="qr-modal-title" id="qrcodeTitle">扫码导入</h2>
+					<p class="qr-modal-sub" id="qrcodeSubtitle">正在生成二维码…</p>
+				</div>
+				<button type="button" class="qr-modal-close" onclick="closeQRCode()" aria-label="关闭二维码弹窗">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+						<path d="M6 6l12 12M18 6L6 18" />
+					</svg>
+				</button>
+			</div>
+			<div class="qr-modal-divider"></div>
+			<div class="qr-modal-body">
+				<div class="qr-stage">
+					<div class="qr-card">
+						<div id="qrcodeContainer" class="qrcode-container"></div>
+					</div>
+					<div class="qr-error" id="qrcodeError" hidden>
+						<div class="qr-error-icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+								stroke-linecap="round" stroke-linejoin="round">
+								<path d="M12 9v4M12 17h.01" />
+								<path d="M10.3 3.9 1.9 18a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+							</svg>
+						</div>
+						<div class="qr-error-title" id="qrcodeErrorTitle">链接过长</div>
+						<div class="qr-error-desc" id="qrcodeErrorDesc"></div>
+					</div>
+				</div>
+				<div class="qr-meta" id="qrcodeMeta">
+					<span class="qr-chip" id="qrcodeChipType">订阅链接</span>
+					<span class="qr-chip is-mute" id="qrcodeChipLen">—</span>
+					<span class="qr-chip is-mute" id="qrcodeChipLevel">纠错 高</span>
+				</div>
+				<p class="qr-hint" id="qrcodeHint">用手机相机，或在客户端内「扫一扫」导入</p>
+			</div>
+			<div class="qr-modal-ft">
+				<button type="button" class="qr-btn-ghost" onclick="closeQRCode()">关闭</button>
+				<button type="button" class="qr-btn-primary" id="qrcodeSaveBtn" onclick="saveQRCode()">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+						stroke-linecap="round" stroke-linejoin="round">
+						<path d="M12 3.5v10.5" />
+						<path d="m7.6 9.9 4.4 4.4 4.4-4.4" />
+						<path d="M4.5 17.5V19a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-1.5" />
+					</svg>
+					保存二维码
+				</button>
+			</div>
 		</div>
 	</div>
 
@@ -14146,23 +22161,113 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 	<div class="modal-overlay" id="versionInfoModal" onclick="closeVersionInfoModal(event)">
 		<div class="modal version-info-modal" onclick="event.stopPropagation()">
 			<button type="button" class="modal-close" onclick="closeVersionInfoModal()">×</button>
-			<h2 class="version-info-title">🚀 关于 edgetunnel</h2>
+			<div class="version-modal-hd">
+				<div class="version-modal-hd-ic" aria-hidden="true">🚀</div>
+				<div class="version-modal-hd-tx">
+					<h2 class="version-info-title">关于 edgetunnel</h2>
+					<p class="version-modal-hd-sub">版本信息与升级入口</p>
+				</div>
+			</div>
 			<div class="version-info-summary state-outdated" id="versionInfoSummary">
-				<p id="latestVersionInfoText" class="version-info-line"><strong>最新版本:</strong> <span
-						id="latestVersionInfoValue">v0</span></p>
-				<p id="currentVersionInfoText" class="version-info-line"><strong>当前版本:</strong> <span
-						id="currentVersionInfoValue">v0</span> <span id="currentVersionStateText"
-						class="version-state-tip is-outdated">需要更新</span></p>
+				<p id="currentVersionInfoText" class="version-info-line">
+					<strong class="version-info-k">当前版本</strong>
+					<span class="version-info-v" id="currentVersionInfoValue">v0</span>
+					<span id="currentVersionStateText" class="version-state-tip is-outdated">需要更新</span>
+				</p>
+				<div class="version-info-arrow" aria-hidden="true">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+						stroke-linecap="round" stroke-linejoin="round">
+						<path d="M4.5 12h14" />
+						<path d="m13 6.5 5.5 5.5L13 17.5" />
+					</svg>
+				</div>
+				<p id="latestVersionInfoText" class="version-info-line">
+					<strong class="version-info-k">最新版本</strong>
+					<span class="version-info-v" id="latestVersionInfoValue">v0</span>
+					<span class="version-state-tip is-latest">已发布</span>
+				</p>
+				<div class="version-info-hint">
+					<span class="version-hint-item version-hint-outdated"><i aria-hidden="true"><svg
+								viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2"
+								stroke-linecap="round">
+								<path d="M12 6.2v7.2" />
+								<path d="M12 17.4h.01" />
+							</svg></i>有新版本可用，复制最新源码重新部署即可完成升级</span>
+					<span class="version-hint-item version-hint-latest"><i aria-hidden="true"><svg
+								viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2"
+								stroke-linecap="round" stroke-linejoin="round">
+								<path d="m6 12.4 3.6 3.6L18 7.6" />
+							</svg></i>已是最新版本，无需操作</span>
+					<span class="version-hint-item version-hint-preview"><i aria-hidden="true"><svg
+								viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2"
+								stroke-linecap="round">
+								<path d="M12 11v6.4" />
+								<path d="M12 7.4h.01" />
+							</svg></i>当前为预览版，版本号高于线上发布</span>
+				</div>
 			</div>
 			<div class="version-info-actions">
-				<button type="button" id="versionCopyBtn" class="btn btn-version-copy"
-					onclick="copyLatestWorkerSourceToClipboard()">📋
-					复制最新Worker.js源码 到剪贴板</button>
-				<button type="button" class="btn btn-version-download" onclick="openLatestPagesZipDownload()">📦
-					下载最新Pages.zip源码 上传部署</button>
+				<p class="version-deploy-label">选择部署方式</p>
+				<div class="version-deploy-list">
+					<button type="button" id="versionCopyBtn" class="btn btn-version-copy"
+						onclick="copyLatestWorkerSourceToClipboard()">
+						<span class="version-deploy-ic" aria-hidden="true">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+								stroke-linecap="round" stroke-linejoin="round">
+								<path d="m8 8-3.6 4L8 16" />
+								<path d="m16 8 3.6 4L16 16" />
+								<path d="m13.4 5-2.8 14" />
+							</svg>
+						</span>
+						<span class="version-deploy-tx">
+							<b>复制 Worker 源码</b>
+							<small>粘贴到 Cloudflare Workers</small>
+						</span>
+					</button>
+					<button type="button" id="versionWorkerDownloadBtn" class="btn btn-version-download"
+						onclick="downloadLatestWorkerFile()">
+						<span class="version-deploy-ic" aria-hidden="true">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+								stroke-linecap="round" stroke-linejoin="round">
+								<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z" />
+								<path d="M14 3.5V8h4.5" />
+								<path d="M12 10.4v6.2" />
+								<path d="m9.6 14.2 2.4 2.4 2.4-2.4" />
+							</svg>
+						</span>
+						<span class="version-deploy-tx">
+							<b>下载 Worker.js 文件</b>
+							<small>上传到 Cloudflare Workers</small>
+						</span>
+					</button>
+					<button type="button" id="versionPagesZipDownloadBtn" class="btn btn-version-download"
+						onclick="downloadLatestPagesZip()">
+						<span class="version-deploy-ic" aria-hidden="true">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+								stroke-linecap="round" stroke-linejoin="round">
+								<path d="M12 3.5v9.6" />
+								<path d="m8.5 9.3 3.5 3.5 3.5-3.5" />
+								<path d="M4.5 15.6V18a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.4" />
+							</svg>
+						</span>
+						<span class="version-deploy-tx">
+							<b>下载 Pages.zip 压缩包</b>
+							<small>上传到 Cloudflare Pages</small>
+						</span>
+					</button>
+				</div>
+			</div>
+			<div class="version-info-footer">
 				<button type="button" class="btn btn-version-changelog" id="versionChangelogToggleBtn"
-					onclick="openVersionChangelogModal()">📜 查看更新日志</button>
-				<button type="button" class="btn btn-secondary" onclick="closeVersionInfoModal()">取消</button>
+					onclick="openVersionChangelogModal()">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+						stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M9 6h11M9 12h11M9 18h11" />
+						<path d="M4.4 6h.01M4.4 12h.01M4.4 18h.01" />
+					</svg>
+					查看更新日志
+				</button>
+				<button type="button" class="btn btn-version-close" onclick="closeVersionInfoModal()">关闭</button>
 			</div>
 		</div>
 	</div>
@@ -14171,14 +22276,41 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 	<div class="modal-overlay" id="versionChangelogModal" onclick="closeVersionChangelogModal(event)">
 		<div class="modal version-changelog-modal" onclick="event.stopPropagation()">
 			<button type="button" class="modal-close" onclick="closeVersionChangelogModal()">×</button>
-			<h2 class="version-info-title">📜 更新日志</h2>
+			<div class="version-modal-hd">
+				<div class="version-modal-hd-ic" aria-hidden="true">📜</div>
+				<div class="version-modal-hd-tx">
+					<h2 class="version-info-title">更新日志</h2>
+					<p class="version-modal-hd-sub">每次发布自动同步 · 由新到旧排列</p>
+				</div>
+			</div>
+			<div class="version-changelog-legend">
+				<button type="button" class="version-legend-item" data-jump="latest" data-dir="up"
+					onclick="jumpToChangelogEntry('latest')" aria-label="跳转到最新版本所在行">
+					<i class="is-latest" aria-hidden="true"></i>最新版本
+					<svg class="version-legend-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+						stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M12 5v13" />
+						<path d="m6.5 12.4 5.5 5.5 5.5-5.5" />
+					</svg>
+				</button>
+				<button type="button" class="version-legend-item" data-jump="current" data-dir="down"
+					onclick="jumpToChangelogEntry('current')" aria-label="跳转到当前使用版本所在行">
+					<i class="is-current" aria-hidden="true"></i>当前使用
+					<svg class="version-legend-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+						stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M12 5v13" />
+						<path d="m6.5 12.4 5.5 5.5 5.5-5.5" />
+					</svg>
+				</button>
+			</div>
 			<div class="version-changelog-wrapper">
 				<div class="version-changelog-content" id="versionChangelogContent">
 					<p class="version-changelog-placeholder">等待加载更新日志...</p>
 				</div>
 			</div>
 			<div class="version-changelog-actions">
-				<button type="button" class="btn btn-secondary" onclick="closeVersionChangelogModal()">关闭</button>
+				<span class="version-changelog-note">内容来自仓库 CHANGELOG</span>
+				<button type="button" class="btn btn-version-close" onclick="closeVersionChangelogModal()">关闭</button>
 			</div>
 		</div>
 	</div>
@@ -19661,252 +27793,456 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 
 	<!-- ECH 帮助模态框 -->
 	<div class="modal-overlay" id="echHelpModal" onclick="closeECHHelpModal(event)">
-		<div class="modal ech-help-modal" onclick="event.stopPropagation()">
-			<button type="button" class="modal-close" onclick="closeECHHelpModal()">×</button>
+		<div class="modal ech-help-modal echdlg" role="dialog" aria-modal="true" aria-labelledby="echDlgTitle"
+			onclick="event.stopPropagation()">
+			<button type="button" class="modal-close" onclick="closeECHHelpModal()" aria-label="关闭">×</button>
 
-			<!-- 选项卡 -->
-			<div class="ech-tabs">
-				<button class="ech-tab active" onclick="switchECHTab(0)">什么是ECH？</button>
-				<button class="ech-tab" onclick="switchECHTab(1)">如何使用？</button>
-				<button class="ech-tab" onclick="switchECHTab(2)">如何确认 ECH 是否已经生效？</button>
+			<!-- 头部 -->
+			<div class="dlg-head">
+				<div class="dlg-ico" aria-hidden="true">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+						stroke-linecap="round" stroke-linejoin="round">
+						<rect x="3.5" y="10" width="17" height="10.5" rx="2.6" />
+						<path d="M7.8 10V7.4a4.2 4.2 0 0 1 8.4 0V10" />
+						<circle cx="12" cy="15.3" r="1.5" />
+					</svg>
+				</div>
+				<div>
+					<h2 id="echDlgTitle">ECH 小课堂</h2>
+					<p>不用懂技术名词，用人话讲清楚它是啥、为啥要开、怎么验</p>
+				</div>
+				<span class="dlg-time">约 3 分钟</span>
 			</div>
 
-			<!-- 选项卡内容 -->
-			<div class="ech-tab-content">
-				<div class="ech-tab-pane active" id="echTab0">
-					<div class="api-docs">
-						<h2 class="section-title">🔐 什么是 ECH？</h2>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							<strong>ECH（Encrypted Client Hello，加密客户端问候）</strong> 是 TLS 的一项新特性，用来
-							<strong>将原本会明文暴露的域名信息一起加密</strong>。
-						</p>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							如果你希望了解更完整、偏技术细节的说明，可以参考 Cloudflare 官方博客：<br>
-							👉 <a href="https://blog.cloudflare.com/zh-cn/announcing-encrypted-client-hello/"
-								target="_blank" rel="noopener"
-								style="color: var(--primary-color); text-decoration: none;">https://blog.cloudflare.com/zh-cn/announcing-encrypted-client-hello/</a>
-						</p>
-
-						<h3 style="color: var(--text-primary); margin: 24px 0 16px;">📖 背景说明</h3>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							当我们使用 <strong>WS + TLS</strong> 的节点进行代理时：
-						</p>
-
-						<ul style="margin: 12px 0 16px; padding-left: 20px; line-height: 1.8;">
-							<li style="margin-bottom: 8px; color: var(--text-secondary);">✅ 实际通信内容已经被 TLS 加密，GFW
-								<strong>无法看到你访问的具体内容</strong>
-							</li>
-							<li style="color: var(--text-secondary);">❌ 但在 TLS 握手阶段，仍然会暴露一个关键信息：<strong>SNI</strong>
-							</li>
-						</ul>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							<strong>SNI 就是节点的伪装域名（HOST）</strong>
-						</p>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							也就是说：
-						</p>
-
-						<div class="code-block"
-							style="background: #fff3cd; color: #856404; border-left-color: #ffc107;">
-							GFW 虽然不知道你在访问什么，但知道你在"扶墙"，并且知道你连接的是哪个域名。
-						</div>
-
-						<h3 style="color: var(--text-primary); margin: 24px 0 16px;">⚠️ 会带来什么问题？</h3>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							这就是为什么在以下场景中经常出现异常情况：
-						</p>
-
-						<ul style="margin: 12px 0 16px; padding-left: 20px; line-height: 1.8;">
-							<li style="margin-bottom: 8px; color: var(--text-secondary);">❌ v2rayN 批量测试真链接延迟</li>
-							<li style="color: var(--text-secondary);">❌ Clash 策略组自动选择节点</li>
-						</ul>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							表现通常为：
-						</p>
-
-						<div class="code-block"
-							style="background: #f8d7da; color: #721c24; border-left-color: #dc3545;">
-							所有节点瞬间 -1，全部无法使用
-						</div>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							其原因并不是节点真的失效，而是 <strong>运营商 / GFW 通过阻断节点域名的访问来干扰代理连接</strong>。<br>
-							由于这种阻断大多是自动化策略，容易误判，因此 <strong>过一段时间节点又可能恢复正常</strong>，反复循环。
-						</p>
-
-						<h3 style="color: var(--text-primary); margin: 24px 0 16px;">💡 ECH 的作用</h3>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							ECH 的核心作用是：
-						</p>
-
-						<div class="code-block"
-							style="background: #d1ecf1; color: #0c5460; border-left-color: #17a2b8;">
-							将 SNI（也就是节点域名）加密
-						</div>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							启用 ECH 后：
-						</p>
-
-						<ul style="margin: 12px 0 16px; padding-left: 20px; line-height: 1.8;">
-							<li style="margin-bottom: 8px; color: var(--text-secondary);">✅ GFW
-								<strong>无法获取真实的节点域名</strong>
-							</li>
-							<li style="color: var(--text-secondary);">✅ 外部观察到的域名将统一显示为：<code
-									style="background: #e9ecef; padding: 2px 4px; border-radius: 3px;">cloudflare-ech.com</code>
-							</li>
-						</ul>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							这从源头上 <strong>阻断了通过域名精准封锁节点的手段</strong>。
-						</p>
-
-						<h3 style="color: var(--text-primary); margin: 24px 0 16px;">🤔 ECH 会不会被封？</h3>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							理论上，GFW 只需 <strong>直接阻断 <code>cloudflare-ech.com</code></strong> 即可。
-						</p>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							但这样会：
-						</p>
-
-						<ul style="margin: 12px 0 16px; padding-left: 20px; line-height: 1.8;">
-							<li style="margin-bottom: 8px; color: var(--text-secondary);">❌ 误伤大量正常使用 ECH 的网站和服务</li>
-							<li style="color: var(--text-secondary);">❌ 带来较高的封锁成本和副作用</li>
-						</ul>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							因此，<strong>ECH 能持续多久，取决于 GFW 的取舍与策略</strong>，至少在目前阶段仍然非常有效。
-						</p>
-					</div>
-				</div>
-
-				<div class="ech-tab-pane" id="echTab1">
-					<div class="api-docs">
-						<h2 class="section-title">🚀 如何使用 ECH？</h2>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							使用 ECH 非常简单，只需要 <strong>ECH 设置</strong> 为 <strong>开启</strong> 后更新订阅即可。
-						</p>
-
-						<h3 style="color: var(--text-primary); margin: 24px 0 16px;">📱 支持 ECH 的客户端</h3>
-
-						<h4 style="color: var(--text-primary); margin: 20px 0 12px;">Windows：</h4>
-						<ul style="margin: 12px 0 16px; padding-left: 20px; line-height: 1.8;">
-							<li style="margin-bottom: 8px; color: var(--text-secondary);">
-								<strong>v2rayN ≥ v7.17.0</strong><br>
-								<a href="https://github.com/2dust/v2rayN/releases" target="_blank" rel="noopener"
-									style="color: var(--primary-color); text-decoration: none;">https://github.com/2dust/v2rayN/releases</a>
-							</li>
-						</ul>
-
-						<h4 style="color: var(--text-primary); margin: 20px 0 12px;">Android：</h4>
-						<ul style="margin: 12px 0 16px; padding-left: 20px; line-height: 1.8;">
-							<li style="margin-bottom: 8px; color: var(--text-secondary);">
-								<strong>v2rayNG ≥ v2.0.0</strong><br>
-								<a href="https://github.com/2dust/v2rayNG/releases" target="_blank" rel="noopener"
-									style="color: var(--primary-color); text-decoration: none;">https://github.com/2dust/v2rayNG/releases</a>
-							</li>
-						</ul>
-
-						<h4 style="color: var(--text-primary); margin: 20px 0 12px;">Clash.Meta（mihomo 内核）：</h4>
-						<ul style="margin: 12px 0 16px; padding-left: 20px; line-height: 1.8;">
-							<li style="margin-bottom: 8px; color: var(--text-secondary);">
-								所有使用 <strong>clash.meta / mihomo 内核</strong> 的客户端均支持 ECH
-							</li>
-							<li style="color: var(--text-secondary);">
-								⚠️ <strong>需要 DNS 配合使用</strong>
-							</li>
-						</ul>
-
-						<h3 style="color: var(--text-primary); margin: 24px 0 16px;">⚠️ Clash 用户注意事项</h3>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							当前订阅配置中已 <strong>内置 ECH 所需的 DNS 设置</strong>。
-						</p>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							如果出现以下情况：
-						</p>
-
-						<ul style="margin: 12px 0 16px; padding-left: 20px; line-height: 1.8;">
-							<li style="margin-bottom: 8px; color: var(--text-secondary);">✅ 已开启 ECH</li>
-							<li style="margin-bottom: 8px; color: var(--text-secondary);">✅ 已更新订阅</li>
-							<li style="color: var(--text-secondary);">❌ ECH 节点仍然无法使用</li>
-						</ul>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							请检查：
-						</p>
-
-						<div class="code-block"
-							style="background: #fff3cd; color: #856404; border-left-color: #ffc107;">
-							是否在更新订阅时覆盖了原有的 DNS 配置
-						</div>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							建议：<strong>不要覆盖订阅中自带的 DNS 设置</strong>
-						</p>
-					</div>
-				</div>
-
-				<div class="ech-tab-pane" id="echTab2">
-					<div class="api-docs">
-						<h2 class="section-title">🔍 如何确认 ECH 是否已经生效？</h2>
-
-						<p style="margin-bottom: 16px; line-height: 1.8; color: var(--text-secondary);">
-							可以通过一个 <strong>简单且直观的方法</strong> 来验证 ECH 是否正常工作。
-						</p>
-
-						<h3 style="color: var(--text-primary); margin: 24px 0 16px;">📋 验证步骤</h3>
-
-						<ol style="margin: 12px 0 16px; padding-left: 20px; line-height: 1.8;">
-							<li style="margin-bottom: 12px; color: var(--text-secondary);">打开节点的 <strong>「⚙️
-									详细配置信息」</strong></li>
-							<li style="margin-bottom: 12px; color: var(--text-secondary);">在 <strong>HOST</strong>
-								中手动填写一个 <strong>你当前项目的已被墙的域名</strong>，例如： <code
-									style="background: #e9ecef; padding: 2px 4px; border-radius: 3px;">*.workers.dev</code>
-							</li>
-							<li style="margin-bottom: 12px; color: var(--text-secondary);">保存配置后 <strong>重新更新订阅</strong>
-							</li>
-							<li style="color: var(--text-secondary);">在节点列表中查找：
-								<ul style="margin: 8px 0 0 20px; padding-left: 0;">
-									<li style="margin-bottom: 4px;">- HOST 为 <code
-											style="background: #e9ecef; padding: 2px 4px; border-radius: 3px;">*.workers.dev</code>
-										的节点</li>
-									<li>- 并尝试连接该节点</li>
-								</ul>
-							</li>
-						</ol>
-
-						<h3 style="color: var(--text-primary); margin: 24px 0 16px;">✅ 如何判断结果？</h3>
-
-						<ul style="margin: 12px 0 16px; padding-left: 20px; line-height: 1.8;">
-							<li style="margin-bottom: 12px; color: var(--text-secondary);">
-								<strong style="color: #28a745;">✅ 如果节点可以正常连接使用</strong><br>
-								说明 <strong>ECH 已成功生效</strong>，真实被墙的域名已被隐藏，对外仅显示为 <code
-									style="background: #e9ecef; padding: 2px 4px; border-radius: 3px;">cloudflare-ech.com</code>
-							</li>
-							<li style="color: var(--text-secondary);">
-								<strong style="color: #dc3545;">❌ 如果节点无法连接</strong><br>
-								说明 ECH 未生效，或客户端版本、DNS 配置存在问题
-							</li>
-						</ul>
-					</div>
-				</div>
+			<!-- 分段选项卡 -->
+			<div class="ech-tabs" role="tablist" aria-label="ECH 帮助">
+				<button type="button" class="ech-tab active" role="tab" aria-selected="true" aria-controls="echTab0"
+					onclick="switchECHTab(0)">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+						stroke-linecap="round" stroke-linejoin="round">
+						<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H12v16H6.5A2.5 2.5 0 0 1 4 17.5v-11Z" />
+						<path d="M20 6.5A2.5 2.5 0 0 0 17.5 4H12v16h5.5A2.5 2.5 0 0 0 20 17.5v-11Z" />
+					</svg>
+					什么是 ECH
+				</button>
+				<button type="button" class="ech-tab" role="tab" aria-selected="false" aria-controls="echTab1"
+					onclick="switchECHTab(1)">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+						stroke-linecap="round" stroke-linejoin="round">
+						<circle cx="12" cy="12" r="3.2" />
+						<path
+							d="M12 3.5v2.2M12 18.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />
+					</svg>
+					怎么开启
+				</button>
+				<button type="button" class="ech-tab" role="tab" aria-selected="false" aria-controls="echTab2"
+					onclick="switchECHTab(2)">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+						stroke-linecap="round" stroke-linejoin="round">
+						<circle cx="11" cy="11" r="6.5" />
+						<path d="m16 16 4 4" />
+						<path d="m8.4 11 1.9 1.9 3.4-3.6" />
+					</svg>
+					怎么验证
+				</button>
 			</div>
 
-			<button type="button" class="btn btn-primary btn-close-modal" onclick="closeECHHelpModal()"
-				style="margin-top: 20px;">关闭</button>
+			<!-- 选项卡内容（滚动区） -->
+			<div class="ech-content">
+				<!-- ===== Tab 0：什么是 ECH ===== -->
+				<section class="ech-tab-pane active" id="echTab0" role="tabpanel" aria-label="什么是 ECH">
+					<div class="hero-wrap">
+						<span class="eyebrow">一句话版本</span>
+						<h3 class="hero">你连节点时，会把<mark>节点域名</mark>明晃晃地写在信封上</h3>
+						<p class="hero-sub">
+							信纸已经封好，没人拆得开；但信封上的收件地址，路过的人都能看见。
+							<span class="nw">ECH 只做一件事：</span><strong>把这个地址也一起遮住。</strong>
+						</p>
+					</div>
+
+					<div class="compare">
+						<article class="ccard is-bad">
+							<div class="ccard-head">
+								<h4>没开 ECH</h4>
+								<span class="pill bad">地址暴露</span>
+							</div>
+							<div class="env">
+								<div class="env-top">信封正面 · 收件地址<i class="stamp"></i></div>
+								<div class="env-body">
+									<div class="addr-row"><span class="addr is-bad">edt-pages.github.io</span></div>
+									<div class="env-lock">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+											stroke-linecap="round" stroke-linejoin="round">
+											<rect x="4" y="10.5" width="16" height="9.5" rx="2.2" />
+											<path d="M8 10.5V7.6a4 4 0 0 1 8 0v2.9" />
+										</svg>
+										信的内容已加密，别人看不到
+									</div>
+									<p class="env-note">地址栏是明文，任何人都能读，包括中间那个检查站。</p>
+								</div>
+							</div>
+							<ul class="verdict">
+								<li class="v-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+										stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+										<path d="m5 12.5 4.4 4.4L19 7.5" />
+									</svg>你聊了什么，没人知道</li>
+								<li class="v-no"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+										stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+										<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+									</svg>你连的是哪个域名，全网可见</li>
+								<li class="v-no"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+										stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+										<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+									</svg>域名一被拉黑，整条节点跟着掉线</li>
+							</ul>
+						</article>
+
+						<article class="ccard is-ok">
+							<div class="ccard-head">
+								<h4>开了 ECH</h4>
+								<span class="pill ok">地址已隐藏</span>
+							</div>
+							<div class="env">
+								<div class="env-top">信封正面 · 收件地址<i class="stamp"></i></div>
+								<div class="env-body">
+									<div class="addr-row">
+										<span class="addr redacted" aria-label="原始域名已隐藏">█████████████████</span>
+										<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+											stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+											style="color:var(--ok);flex:0 0 13px">
+											<path d="m5 12.5 4.4 4.4L19 7.5" />
+										</svg>
+									</div>
+									<p class="env-note" style="margin-top:9px">真实域名被加密，信封上统一印成：</p>
+									<div class="addr-row" style="margin-top:6px"><span
+											class="addr is-ok">cloudflare-ech.com</span></div>
+									<div class="env-lock">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+											stroke-linecap="round" stroke-linejoin="round">
+											<rect x="4" y="10.5" width="16" height="9.5" rx="2.2" />
+											<path d="M8 10.5V7.6a4 4 0 0 1 8 0v2.9" />
+										</svg>
+										信的内容依旧加密，地址也一起藏了
+									</div>
+								</div>
+							</div>
+							<ul class="verdict">
+								<li class="v-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+										stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+										<path d="m5 12.5 4.4 4.4L19 7.5" />
+									</svg>连的是哪个域名，外人看不见</li>
+								<li class="v-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+										stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+										<path d="m5 12.5 4.4 4.4L19 7.5" />
+									</svg>别人能看到的，只有那个公共地址</li>
+							</ul>
+						</article>
+					</div>
+
+					<div class="sec">节点为什么会突然全红（-1）</div>
+					<div class="flows">
+						<div class="flow bad">
+							<span class="flow-tag"><i></i>没开 ECH 的线路</span>
+							<div class="track">
+								<div class="node"><b>握手时报出</b>节点域名</div>
+								<span class="arw" aria-hidden="true">→</span>
+								<div class="node"><b>被按域名</b>精准阻断</div>
+								<span class="arw" aria-hidden="true">→</span>
+								<div class="node"><b>测速全 -1</b>过一阵又恢复</div>
+							</div>
+						</div>
+						<div class="flow ok">
+							<span class="flow-tag"><i></i>开了 ECH 的线路</span>
+							<div class="track">
+								<div class="node"><b>握手只报</b>cloudflare-ech.com</div>
+								<span class="arw" aria-hidden="true">→</span>
+								<div class="node"><b>封锁失去目标</b>没有域名可封</div>
+								<span class="arw" aria-hidden="true">→</span>
+								<div class="node"><b>节点稳定可用</b>不再反复掉线</div>
+							</div>
+						</div>
+					</div>
+
+					<blockquote class="oneliner">
+						<span>记住这一句就够了</span>
+						<p>外面的人只看得见 <code>cloudflare-ech.com</code>，看不见你自己的域名。</p>
+					</blockquote>
+
+					<div class="sec">再问几句</div>
+
+					<details class="acc">
+						<summary>那直接把 cloudflare-ech.com 封掉，不就完了？</summary>
+						<div class="acc-body">
+							<p>理论上可以，但代价很大：<b>大量正常网站和正规业务也在用 ECH</b>，一刀切会误伤一片，成本和副作用都很高。</p>
+							<p>所以它不是"绝对安全"，而是"当前阶段非常划算"。<b>当成一层好用的伪装，别当成永久保险。</b></p>
+						</div>
+					</details>
+
+					<details class="acc">
+						<summary>这里要填的「EchConfig 解析域名」，和节点域名是一回事吗？</summary>
+						<div class="acc-body">
+							<p>不是。用一句话区分：<b>一个是去取钥匙，一个是给信封上锁。</b></p>
+							<p>客户端得先找一个域名，问它要一份「钥匙」（ECHConfig），才有力气把地址加密。个别地区会把这个取钥匙的请求掐掉，所以可以换
+								<code>cm.edu.kg</code> 这类别的 Cloudflare 域名去取——<b>只是换了个取钥匙的地方，锁还是同一把。</b>
+							</p>
+							<p>抓包看到的是上锁之后的结果，所以不管你从哪儿取的钥匙，信封上印的都是 <code>cloudflare-ech.com</code>。</p>
+						</div>
+					</details>
+
+					<details class="acc">
+						<summary>我浏览器显示支持 ECH，是不是节点也开了？</summary>
+						<div class="acc-body">
+							<p><b>不是，两件完全不同的事。</b>浏览器开不开 ECH，是浏览器自己的设置，和你的节点没有任何关系。</p>
+							<p>所以拿「打开测试网页看看安不安全」来判断节点，是测错了对象——它测的是浏览器，节点该露的地址照样在露。</p>
+						</div>
+					</details>
+
+					<details class="acc">
+						<summary>术语小抄（看不懂名词时翻这里）</summary>
+						<div class="acc-body">
+							<dl class="glossary">
+								<div>
+									<dt>SNI</dt>
+									<dd>连服务器时报出的域名，相当于信封上的收件地址。</dd>
+								</div>
+								<div>
+									<dt>TLS / 握手</dt>
+									<dd>连上之前先"对个暗号"的过程，域名就是在这一步报出去的。</dd>
+								</div>
+								<div>
+									<dt>ClientHello</dt>
+									<dd>握手时客户端说的第一句话，SNI 就藏在这句话里。</dd>
+								</div>
+								<div>
+									<dt>ECH</dt>
+									<dd>Encrypted Client Hello。把上面那句话整段加密，域名自然也就藏住了。</dd>
+								</div>
+								<div>
+									<dt>GFW</dt>
+									<dd>中间那个只看信封、不拆信的检查站。</dd>
+								</div>
+							</dl>
+						</div>
+					</details>
+
+					<details class="acc">
+						<summary>想看更技术一点的原文</summary>
+						<div class="acc-body">
+							<p>Cloudflare 官方公告（英文/中文都有）：<br>
+								<a href="https://blog.cloudflare.com/zh-cn/announcing-encrypted-client-hello/"
+									target="_blank" rel="noopener"
+									style="color:var(--brand);text-decoration:none;word-break:break-all">blog.cloudflare.com/zh-cn/announcing-encrypted-client-hello/</a>
+							</p>
+						</div>
+					</details>
+				</section>
+
+				<!-- ===== Tab 1：怎么开启 ===== -->
+				<section class="ech-tab-pane" id="echTab1" role="tabpanel" aria-label="怎么开启">
+					<div class="hero-wrap">
+						<span class="eyebrow">两步就够</span>
+						<h3 class="hero">打开开关、更新订阅，<mark>就这两件事</mark></h3>
+						<p class="hero-sub">
+							面板里的开关，只决定<strong>「下发给你的订阅里带不带 ECH」</strong>；真正让它跑起来，还得靠一次订阅更新，
+							加一个够新的客户端。
+						</p>
+					</div>
+
+					<div class="steps">
+						<div class="step">
+							<span class="num">1</span>
+							<div>
+								<h4>在本页把「ECH 设置」勾上「启用」，然后保存</h4>
+								<p>保存后，订阅配置里会多出 ECH 相关参数。只勾不保存，后面全白搭。</p>
+							</div>
+						</div>
+						<div class="step">
+							<span class="num">2</span>
+							<div>
+								<h4>回到客户端，更新一次订阅</h4>
+								<p>让客户端重新拉一遍配置，新的 ECH 参数才会进到节点里。</p>
+							</div>
+						</div>
+						<div class="step">
+							<span class="num">3</span>
+							<div>
+								<h4>确认客户端版本够新</h4>
+								<p>版本太老的话，配置里有 ECH 它也读不懂，节点会直接连不上。</p>
+							</div>
+						</div>
+					</div>
+
+					<div class="sec">对一下你的客户端</div>
+					<div class="clients">
+						<a class="client" href="https://github.com/2dust/v2rayN/releases" target="_blank" rel="noopener">
+							<span>Windows</span>
+							<strong>v2rayN</strong>
+							<em>≥ v7.17.0</em>
+							<small>低于这个版本请先升级</small>
+						</a>
+						<a class="client" href="https://github.com/2dust/v2rayNG/releases" target="_blank" rel="noopener">
+							<span>Android</span>
+							<strong>v2rayNG</strong>
+							<em>≥ v2.0.0</em>
+							<small>低于这个版本请先升级</small>
+						</a>
+						<div class="client">
+							<span>Clash / 桌面端</span>
+							<strong>Clash.Meta · mihomo 内核</strong>
+							<em>全系支持</em>
+							<small>必须配合 DNS 一起用</small>
+						</div>
+						<div class="client">
+							<span>跨平台</span>
+							<strong>Sing-box</strong>
+							<em>支持 ECH</em>
+							<small>需在配置里明确启用</small>
+						</div>
+					</div>
+
+					<div class="callout">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+							stroke-linejoin="round">
+							<path d="M12 4.5 21 19.5H3L12 4.5Z" />
+							<path d="M12 10v4" />
+							<circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none" />
+						</svg>
+						<div>
+							<h4>Clash 用户：别把订阅自带的 DNS 覆盖掉</h4>
+							<p>当前订阅里已经内置了 ECH 需要的 DNS 设置。如果你在更新订阅时勾了「覆盖 DNS」，ECH 节点大概率会连不上——保持订阅自带的 DNS 就好。</p>
+						</div>
+					</div>
+
+					<div class="sec">开了还是连不上？按这三条查</div>
+					<details class="acc" open>
+						<summary>排查清单</summary>
+						<div class="acc-body">
+							<p>1. 面板里的 ECH 开关<b>确实保存成功</b>了（不是只点开没保存）。</p>
+							<p>2. 客户端<b>重新更新过订阅</b>，且节点详情里能看到 ECH 相关字段。</p>
+							<p>3. 客户端版本达标；Clash 系还要确认 <b>DNS 没被覆盖</b>，且有可用的 DNS 解析。</p>
+						</div>
+					</details>
+				</section>
+
+				<!-- ===== Tab 2：怎么验证 ===== -->
+				<section class="ech-tab-pane" id="echTab2" role="tabpanel" aria-label="怎么验证">
+					<div class="hero-wrap">
+						<span class="eyebrow">验证只需要看一眼</span>
+						<h3 class="hero">看它握手时，<mark>报的是谁的名字</mark></h3>
+						<p class="hero-sub">
+							让节点去跟服务器打一次招呼，然后在旁边偷偷瞄一眼它报的域名——这个动作就叫「抓包」。
+							嫌抓包麻烦没关系，<strong>我做了个小工具，把抓包做成了一个窗口，三步出结果。</strong>
+						</p>
+					</div>
+
+					<div class="judge">
+						<div class="jcard ok">
+							<span class="jcard-k">抓到的是这个</span>
+							<span class="val">cloudflare-ech.com</span>
+							<span class="jcard-r">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+									stroke-linecap="round" stroke-linejoin="round">
+									<path d="m5 12.5 4.4 4.4L19 7.5" />
+								</svg>
+								ECH 已生效，地址藏好了
+							</span>
+						</div>
+						<div class="jcard no">
+							<span class="jcard-k">抓到的是这个</span>
+							<span class="val">你自己的节点域名</span>
+							<span class="jcard-r">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+									stroke-linecap="round" stroke-linejoin="round">
+									<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+								</svg>
+								还没生效，地址在裸奔
+							</span>
+						</div>
+					</div>
+
+					<div class="tool">
+						<div class="tool-ico" aria-hidden="true">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+								stroke-linecap="round" stroke-linejoin="round">
+								<path d="M3 8.5h4l2-3h6l2 3h4v10.5H3V8.5Z" />
+								<circle cx="12" cy="13.2" r="3.2" />
+							</svg>
+						</div>
+						<div class="tool-main">
+							<div class="tool-head">
+								<h4>SNI-Tap · SNI 域名探测器</h4>
+								<span class="pill plain">免费小工具</span>
+							</div>
+							<p>把节点的流量"拐"进工具里，工具替你转发，顺便看一眼握手里的域名。填地址、填端口、点一下，就完事。</p>
+							<div class="tool-actions">
+								<a class="btn primary"
+									href="https://blog.cmliussss.com/p/CheckECH/#%F0%9F%93%9D-%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B"
+									target="_blank" rel="noopener">
+									打开使用教程
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+										stroke-linecap="round" stroke-linejoin="round">
+										<path d="M5 12h13" />
+										<path d="m12.5 6 6 6-6 6" />
+									</svg>
+								</a>
+								<a class="btn ghost" href="https://github.com/CMToolbox/SNI-Tap" target="_blank"
+									rel="noopener">
+									项目地址
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+										stroke-linecap="round" stroke-linejoin="round">
+										<path d="M13.6 5H19v5.4" />
+										<path d="M19 5l-7.6 7.6" />
+										<path d="M18 14.6V18a1.6 1.6 0 0 1-1.6 1.6H6.4A1.6 1.6 0 0 1 4.8 18V7.6A1.6 1.6 0 0 1 6.4 6H10" />
+									</svg>
+								</a>
+							</div>
+						</div>
+					</div>
+
+					<div class="hints">
+						<div>
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+								stroke-linecap="round" stroke-linejoin="round">
+								<circle cx="12" cy="12" r="8.5" />
+								<path d="M12 11v5.5" />
+								<circle cx="12" cy="8" r=".9" fill="currentColor" stroke="none" />
+							</svg>
+							<span><b>测完记得改回来。</b>把节点地址改回原来的值，否则关掉工具后节点就连不上了。</span>
+						</div>
+						<div>
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+								stroke-linecap="round" stroke-linejoin="round">
+								<circle cx="12" cy="12" r="8.5" />
+								<path d="M12 11v5.5" />
+								<circle cx="12" cy="8" r=".9" fill="currentColor" stroke="none" />
+							</svg>
+							<span><b>工具跟着电脑走。</b>换一台机器要重新配一次，步骤完全一样。</span>
+						</div>
+					</div>
+
+					<div class="sec">两个常见误区</div>
+					<details class="acc">
+						<summary>为什么不能用 Cloudflare 那个测试网页判断？</summary>
+						<div class="acc-body">
+							<p>因为它测的是<b>你的浏览器</b>有没有开 ECH，跟你连的节点半毛钱关系都没有。页面显示"安全"，节点该露的域名照样在露。</p>
+							<p>就算挂着梯子打开它也没用——梯子只是假装成浏览器，网页最终还是浏览器渲染的，测来测去还是浏览器。</p>
+						</div>
+					</details>
+					<details class="acc">
+						<summary>工具抓不到包、列表是空的？</summary>
+						<div class="acc-body">
+							<p>按顺序看三处：工具左上角是不是「监听中」；梯子里的地址端口有没有改成 <code>127.0.0.1:1234</code>；节点本身是不是能正常连上。</p>
+						</div>
+					</details>
+				</section>
+			</div>
+
+			<!-- 底部 -->
+			<div class="dlg-foot">
+				<span class="hint">完整教程在博文：<a href="https://blog.cmliussss.com/p/CheckECH/" target="_blank"
+						rel="noopener">如何验证节点是否真的开启了 ECH</a></span>
+				<button type="button" class="btn btn-primary btn-close-modal" onclick="closeECHHelpModal()">关闭</button>
+			</div>
 		</div>
 	</div>
 
@@ -19971,41 +28307,191 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				</div>
 
 				<!-- 自定义优选 填写说明 -->
-				<div id="authTokenCustomIPsSection" style="display: none;">
-					<div class="auth-help-summary auth-help-summary-warning">
-						<strong>提示：</strong>一行写一条，地址后可加 <b>#备注</b>。优选IPv6 写成 <b>[2606:4700::]:2053</b>，优选域名/IP 端口不写默认
-						<b>443</b>。
+				<div id="authTokenCustomIPsSection" style="display: none;" data-cip-tab="examples">
+					<p class="cip-sub">一行填一条，可加 <b>#备注</b> 标注来源。支持域名、IPv4 / IPv6、TXT 列表地址、订阅生成器和整条节点链接。</p>
+
+					<div class="cip-seg" role="tablist" aria-label="内容切换">
+						<button type="button" class="cip-seg-btn is-on" role="tab" aria-selected="true"
+							data-cip-tab="examples">示例</button>
+						<button type="button" class="cip-seg-btn" role="tab" aria-selected="false"
+							data-cip-tab="rules">填写规则</button>
 					</div>
 
-					<div class="auth-help-section-title" style="margin-top: 20px;">📚 优选节点 案例</div>
-					<div class="auth-example-list">
-						<div class="auth-example-item">
-							<h4>优选域名 / IP</h4>
-							<pre>www.visa.cn#优选域名
-104.24.0.232:8443#优选IPv4
-[2606:4700::]:2053#优选IPv6</pre>
+					<div class="cip-body">
+						<!-- 左：规则 -->
+						<div class="cip-col-left">
+							<div class="cip-panel">
+								<p class="cip-panel-t">填写规则</p>
+
+								<div class="cip-rule">
+									<span class="cip-rule-n">1</span>
+									<div>
+										<div class="cip-rule-b">一行一条</div>
+										<div class="cip-rule-d">空行、以及以 <code>#</code> 开头的整行会被忽略，可以当注释用。</div>
+									</div>
+								</div>
+
+								<div class="cip-rule">
+									<span class="cip-rule-n">2</span>
+									<div>
+										<div class="cip-rule-b">井号后面是备注</div>
+										<div class="cip-rule-d">从 <code>#</code> 到行尾都算备注，不参与解析，会当成节点名显示。</div>
+									</div>
+								</div>
+
+								<div class="cip-rule">
+									<span class="cip-rule-n">3</span>
+									<div>
+										<div class="cip-rule-b">IPv6 要加方括号</div>
+										<div class="cip-rule-d">写成 <code>[2606:4700::]:2053</code>，不加方括号会解析失败。</div>
+									</div>
+								</div>
+
+								<div class="cip-rule">
+									<span class="cip-rule-n">4</span>
+									<div>
+										<div class="cip-rule-b">端口不写默认 443</div>
+										<div class="cip-rule-d">域名和 IP 都可以省略端口，只有非 443 时才需要写。</div>
+									</div>
+								</div>
+							</div>
+
+							<div class="cip-panel">
+								<p class="cip-panel-t">一行拆开看</p>
+								<div class="cip-syn" aria-label="语法结构示意">
+									<span class="cip-s-host">104.24.0.232</span><span class="cip-s-sep">:</span><span
+										class="cip-s-port">8443</span><span class="cip-s-sep">#</span><span
+										class="cip-s-note">优选IPv4</span>
+								</div>
+								<div class="cip-syn-cap">
+									<span><i style="background: var(--cip-tok-host)"></i>地址（必填）</span>
+									<span><i style="background: var(--cip-tok-port)"></i>端口（可省）</span>
+									<span><i style="background: var(--cip-tok-note)"></i>备注（可省）</span>
+								</div>
+
+								<div class="cip-legend">
+									<div class="cip-lg">
+										<i style="background: var(--cip-tok-host)"></i><b>域名 / IP</b>
+										<span>也可以用 <code>sub://</code> 订阅生成器</span>
+									</div>
+									<div class="cip-lg">
+										<i style="background: var(--cip-tok-port)"></i><b>端口</b>
+										<span>省略即 443，范围 1–65535</span>
+									</div>
+									<div class="cip-lg">
+										<i style="background: var(--cip-tok-note)"></i><b>#备注</b>
+										<span>纯文字，随便写，不会报错</span>
+									</div>
+								</div>
+							</div>
 						</div>
-						<div class="auth-example-item">
-							<h4>优选域名 / IP API</h4>
-							<pre>https://raw.githubusercontent.com/cmliu/WorkerVless2sub/main/addressesapi.txt#优选IP_API</pre>
-						</div>
-						<div class="auth-example-item">
-							<h4>优选订阅生成器</h4>
-							<pre>sub://sub.cmliussss.net#CM优选订阅</pre>
+
+						<!-- 右：可复制示例 -->
+						<div class="cip-col-right">
+							<section>
+								<div class="cip-grp-head">
+									<span class="cip-grp-t">优选域名/IP</span>
+									<span class="cip-grp-n">3</span>
+									<span class="cip-grp-d">最常用，直接给域名或 IP</span>
+								</div>
+								<div class="cip-rows">
+									<div class="cip-row">
+										<span class="cip-chip is-host">域名</span>
+										<div class="cip-code-wrap">
+											<code class="cip-code"><span
+													class="cip-addr">cf.090227.xyz</span><span
+													class="cip-t-n">#优选域名</span></code>
+										</div>
+										<button type="button" class="cip-copy"
+											data-copy="cf.090227.xyz#优选域名">复制</button>
+									</div>
+									<div class="cip-row">
+										<span class="cip-chip is-port">IPv4</span>
+										<div class="cip-code-wrap">
+											<code class="cip-code"><span class="cip-addr">104.24.0.232<span
+														class="cip-t-p">:8443</span></span><span
+													class="cip-t-n">#优选IPv4</span></code>
+										</div>
+										<button type="button" class="cip-copy"
+											data-copy="104.24.0.232:8443#优选IPv4">复制</button>
+									</div>
+									<div class="cip-row">
+										<span class="cip-chip is-port">IPv6</span>
+										<div class="cip-code-wrap">
+											<code class="cip-code"><span class="cip-addr"><span
+														class="cip-t-h">[2606:4700::]</span><span
+														class="cip-t-p">:2053</span></span><span
+													class="cip-t-n">#优选IPv6</span></code>
+										</div>
+										<button type="button" class="cip-copy"
+											data-copy="[2606:4700::]:2053#优选IPv6">复制</button>
+									</div>
+								</div>
+							</section>
+
+							<section>
+								<div class="cip-grp-head">
+									<span class="cip-grp-t">优选接口</span>
+									<span class="cip-grp-n">2</span>
+									<span class="cip-grp-d">从外部列表动态取，可随时更新</span>
+								</div>
+								<div class="cip-rows">
+									<div class="cip-row">
+										<span class="cip-chip">API</span>
+										<div class="cip-code-wrap">
+											<code class="cip-code"><span
+													class="cip-addr">https://raw.githubusercontent.com/cmliu/WorkerVless2sub/main/addressesapi.txt</span><span
+													class="cip-t-n">#优选IP_API</span></code>
+										</div>
+										<button type="button" class="cip-copy"
+											data-copy="https://raw.githubusercontent.com/cmliu/WorkerVless2sub/main/addressesapi.txt#优选IP_API">复制</button>
+									</div>
+									<div class="cip-row">
+										<span class="cip-chip">订阅器</span>
+										<div class="cip-code-wrap">
+											<code class="cip-code"><span class="cip-addr"><span
+														class="cip-t-h">sub://</span>sub.cmliussss.net</span><span
+													class="cip-t-n">#CM优选订阅</span></code>
+										</div>
+										<button type="button" class="cip-copy"
+											data-copy="sub://sub.cmliussss.net#CM优选订阅">复制</button>
+									</div>
+								</div>
+							</section>
+
+							<section>
+								<div class="cip-grp-head">
+									<span class="cip-grp-t">汇聚订阅</span>
+									<span class="cip-grp-n">2</span>
+									<span class="cip-grp-d">把整份订阅或单条节点并进来</span>
+								</div>
+								<div class="cip-rows">
+									<div class="cip-row">
+										<span class="cip-chip">机场订阅</span>
+										<div class="cip-code-wrap">
+											<code class="cip-code"><span
+													class="cip-addr">https://69yun69.net/auth/register?code=RSuNkt</span><span
+													class="cip-t-n">#69云机场</span></code>
+										</div>
+										<button type="button" class="cip-copy"
+											data-copy="https://69yun69.net/auth/register?code=RSuNkt#69云机场">复制</button>
+									</div>
+									<div class="cip-row">
+										<span class="cip-chip">自建节点</span>
+										<div class="cip-code-wrap">
+											<code class="cip-code"><span class="cip-addr"><span
+														class="cip-t-h">vless://</span>7b102311-43fd-4e8f-977e-8090623c101d@edt-pages.github.io:443?security=tls&amp;type=ws&amp;host=edt-pages.github.io&amp;path=%2F</span><span
+													class="cip-t-n">#edgetunnel</span></code>
+										</div>
+										<button type="button" class="cip-copy"
+											data-copy="vless://7b102311-43fd-4e8f-977e-8090623c101d@edt-pages.github.io:443?security=tls&type=ws&host=edt-pages.github.io&path=%2F#edgetunnel">复制</button>
+									</div>
+								</div>
+							</section>
 						</div>
 					</div>
 
-					<div class="auth-help-section-title" style="margin-top: 20px;">🔗 汇聚订阅 案例</div>
-					<div class="auth-example-list">
-						<div class="auth-example-item">
-							<h4>汇聚机场订阅</h4>
-							<pre>https://69yun69.net/auth/register?code=RSuNkt#69云机场</pre>
-						</div>
-						<div class="auth-example-item">
-							<h4>汇聚现成节点</h4>
-							<pre>vless://7b102311-43fd-4e8f-977e-8090623c101d@edt-pages.github.io:443?security=tls&type=ws&host=edt-pages.github.io&path=%2F#edgetunnel</pre>
-						</div>
-					</div>
+					<p class="cip-foot-hint">💡 不知道从哪写起？先只留一条 <b>cf.090227.xyz#优选域名</b>，能用之后再逐条加。</p>
 				</div>
 			</div>
 			<button type="button" class="btn btn-primary btn-close-modal" onclick="closeAuthTokenHelpModal()"
@@ -20132,61 +28618,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				<button type="button" class="btn btn-secondary" onclick="closePathTemplateConfigModal()">
 					关闭
 				</button>
-			</div>
-		</div>
-	</div>
-
-	<!-- 获取更多 PROXYIP 弹窗 -->
-	<div class="modal-overlay" id="getMoreProxyIPModal">
-		<div class="modal">
-			<div class="modal-map-side">
-				<div id="proxy-map-proxyip" class="proxy-map-container"></div>
-			</div>
-			<div class="modal-content-side">
-				<button type="button" class="modal-close" onclick="closeGetMoreProxyIPModal(event)"
-					style="cursor: pointer;">×</button>
-				<h2 class="section-title" style="margin-bottom: 10px; text-align: center;">🗺️ 获取更多 PROXYIP</h2>
-				<p style="text-align: center; color: #666; font-size: 13px; margin-bottom: 20px;">
-					反代资源来自 Github、<a href="https://t.me/zip_cm_edu_kg" target="_blank"
-						rel="noopener noreferrer">CM科技大学</a>频道 等开源社区。
-				</p>
-				<div class="proxy-list-container">
-					<div class="form-group">
-						<label for="proxyIPDataRegionSelect">🏳️‍🌈 选择目标地区</label>
-						<div class="input-wrapper">
-							<select id="proxyIPDataRegionSelect" onchange="onProxyIPDataRegionChange()"
-								style="padding-left: 16px;">
-								<option value="">加载中...</option>
-							</select>
-						</div>
-					</div>
-
-					<div class="form-group" id="proxyIPProxySelectGroup">
-						<label for="proxyIPProxySelect">🌐 选择目标代理 (最多8个)</label>
-						<div class="input-wrapper">
-							<select id="proxyIPProxySelect" onchange="addSelectedProxyIP(); updateProxyMap('proxyip');"
-								style="padding-left: 16px; font-family: 'Fira Code', monospace; font-size: 12px;">
-								<option value=""></option>
-							</select>
-						</div>
-					</div>
-
-					<div id="selectedProxyIPsContainer" class="selected-proxies-tags"
-						style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; min-height: 40px; padding: 10px; border: 1px dashed #e5e7eb; border-radius: 8px;">
-						<!-- 已选 IP 标签将显示在这里 -->
-					</div>
-				</div>
-
-				<div class="btn-group"
-					style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: auto; padding-top: 20px;">
-					<button type="button" class="btn btn-primary" id="proxyIPConfirmBtn"
-						onclick="confirmSelectProxyIP()" disabled>
-						确定
-					</button>
-					<button type="button" class="btn btn-secondary" onclick="closeGetMoreProxyIPModal(event)">
-						取消
-					</button>
-				</div>
 			</div>
 		</div>
 	</div>
@@ -20454,6 +28885,388 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		</div>
 	</div>
 
+	<!-- 连接复用（XHTTP xmux 参数）详细设置弹窗 -->
+	<div class="modal-overlay" id="xmuxModal" onclick="closeXmuxModal(event)">
+		<div class="modal xmux-modal" onclick="event.stopPropagation()">
+			<button type="button" class="modal-close" onclick="closeXmuxModal()">×</button>
+			<h2 class="subapi-modal-title xmux-modal-title">🔗 连接复用详细设置</h2>
+			<p class="xmux-modal-subtitle">仅 XHTTP 传输协议生效。除「保活心跳间隔」外，其余参数都支持整数或范围写法（如 16-32，客户端每次从中随机取值）。</p>
+
+			<div class="xmux-intro">
+				⚠️ <strong>6 项全部为 0</strong> 时，Xray 会套用内置默认值（并发 16-32、请求 600-900、可复用 1800-3000
+				秒，均随机）；一旦填写其中<strong>任意一项</strong>，其余项的 0 就表示「不限制」。<br>
+				范围写法形如 <strong>16-32</strong>，表示客户端每次从区间内随机取一个整数。<br>
+				官方文档：<a href="https://xtls.github.io/config/transports/xhttp.html" target="_blank"
+					rel="noopener">XHTTP 传输配置</a> · <a href="https://github.com/XTLS/Xray-core/discussions/4113"
+					target="_blank" rel="noopener">XHTTP: Beyond REALITY（XMUX 参数说明）</a>
+			</div>
+
+			<div class="xmux-grid">
+				<div class="xmux-field" id="xmuxFieldMaxConnections">
+					<div class="xmux-field-head">
+						<span class="xmux-field-name">最大连接数</span>
+						<span class="xmux-field-key">maxConnections</span>
+					</div>
+					<input type="text" id="xmuxMaxConnections" placeholder="0 或 2-4" autocomplete="off" spellcheck="false"
+						title="客户端最多同时维持的 HTTP 连接条数，可填整数或范围（如 2-4）；0 表示不限制。与「最大并发数」互斥。"
+						oninput="handleXmuxFieldInput(event, 'maxConnections')"
+						onchange="handleXmuxFieldCommit(event, 'maxConnections')">
+					<p class="xmux-field-desc">客户端最多同时维持的 HTTP 连接条数；0 表示不限制，也可填范围（如 2-4）。与「最大并发数」互斥，两者不能同时设置。</p>
+					<p class="xmux-field-error" id="xmuxErrMaxConnections"></p>
+				</div>
+
+				<div class="xmux-field" id="xmuxFieldMaxConcurrency">
+					<div class="xmux-field-head">
+						<span class="xmux-field-name">最大并发数</span>
+						<span class="xmux-field-key">maxConcurrency</span>
+					</div>
+					<input type="text" id="xmuxMaxConcurrency" placeholder="0 或 16-32" autocomplete="off" spellcheck="false"
+						title="单条 HTTP 连接上可同时承载的代理请求数，可填整数或范围（如 16-32）；0 表示不限制。与「最大连接数」互斥。"
+						oninput="handleXmuxFieldInput(event, 'maxConcurrency')"
+						onchange="handleXmuxFieldCommit(event, 'maxConcurrency')">
+					<p class="xmux-field-desc">单条 HTTP 连接上可同时承载的代理请求数，达到上限后会新建连接；0 表示不限制，可填范围（如 16-32）。与「最大连接数」互斥。</p>
+					<p class="xmux-field-error" id="xmuxErrMaxConcurrency"></p>
+				</div>
+
+				<div class="xmux-field" id="xmuxFieldCMaxReuseTimes">
+					<div class="xmux-field-head">
+						<span class="xmux-field-name">连接最大复用次数</span>
+						<span class="xmux-field-key">cMaxReuseTimes</span>
+					</div>
+					<input type="text" id="xmuxCMaxReuseTimes" placeholder="0 或 10-20" autocomplete="off" spellcheck="false"
+						title="一条连接最多被复用多少次，可填整数或范围；0 表示不限制。"
+						oninput="handleXmuxFieldInput(event, 'cMaxReuseTimes')"
+						onchange="handleXmuxFieldCommit(event, 'cMaxReuseTimes')">
+					<p class="xmux-field-desc">一条连接最多被复用多少次，达到后不再分配新请求，等最后一条请求结束后断开；0 表示不限制，可填范围。</p>
+					<p class="xmux-field-error" id="xmuxErrCMaxReuseTimes"></p>
+				</div>
+
+				<div class="xmux-field" id="xmuxFieldHMaxRequestTimes">
+					<div class="xmux-field-head">
+						<span class="xmux-field-name">连接最大请求数</span>
+						<span class="xmux-field-key">hMaxRequestTimes</span>
+					</div>
+					<input type="text" id="xmuxHMaxRequestTimes" placeholder="0 或 600-900" autocomplete="off" spellcheck="false"
+						title="一条连接最多承载多少个 HTTP 请求，可填整数或范围（如 600-900）；0 表示不限制。"
+						oninput="handleXmuxFieldInput(event, 'hMaxRequestTimes')"
+						onchange="handleXmuxFieldCommit(event, 'hMaxRequestTimes')">
+					<p class="xmux-field-desc">一条连接最多承载多少个 HTTP 请求，超过后不再复用该连接；0 表示不限制，可填范围（如 600-900）。</p>
+					<p class="xmux-field-error" id="xmuxErrHMaxRequestTimes"></p>
+				</div>
+
+				<div class="xmux-field" id="xmuxFieldHMaxReusableSecs">
+					<div class="xmux-field-head">
+						<span class="xmux-field-name">连接最长可复用秒数</span>
+						<span class="xmux-field-key">hMaxReusableSecs</span>
+					</div>
+					<input type="text" id="xmuxHMaxReusableSecs" placeholder="0 或 1800-3000" autocomplete="off" spellcheck="false"
+						title="一条连接自建立起最长可被复用的秒数，可填整数或范围（如 1800-3000）；0 表示不限制。"
+						oninput="handleXmuxFieldInput(event, 'hMaxReusableSecs')"
+						onchange="handleXmuxFieldCommit(event, 'hMaxReusableSecs')">
+					<p class="xmux-field-desc">一条连接自建立起最长可被复用的秒数，超时后不再复用；0 表示不限制，可填范围（如 1800-3000）。</p>
+					<p class="xmux-field-error" id="xmuxErrHMaxReusableSecs"></p>
+				</div>
+
+				<div class="xmux-field" id="xmuxFieldHKeepAlivePeriod">
+					<div class="xmux-field-head">
+						<span class="xmux-field-name">保活心跳间隔（秒）</span>
+						<span class="xmux-field-key">hKeepAlivePeriod</span>
+					</div>
+					<input type="text" id="xmuxHKeepAlivePeriod" placeholder="0" autocomplete="off" spellcheck="false"
+						title="H2/H3 连接的保活心跳间隔（秒），只支持整数；0 表示使用内核默认，负数表示关闭保活。"
+						oninput="handleXmuxFieldInput(event, 'hKeepAlivePeriod')"
+						onchange="handleXmuxFieldCommit(event, 'hKeepAlivePeriod')">
+					<p class="xmux-field-desc">H2/H3 连接的保活心跳间隔（秒），只支持整数；0 表示使用内核默认，负数表示关闭保活。</p>
+					<p class="xmux-field-error" id="xmuxErrHKeepAlivePeriod"></p>
+				</div>
+			</div>
+
+			<div class="xmux-buttons">
+				<button type="button" class="btn btn-secondary" id="xmuxResetBtn" onclick="resetXmuxDefaults()">还原默认参数</button>
+				<div class="xmux-btn-group">
+					<button type="button" class="btn btn-secondary" id="xmuxCancelBtn" onclick="closeXmuxModal()">取消</button>
+					<button type="button" class="btn btn-primary" id="xmuxSaveBtn" onclick="saveXmuxSettings()">保存</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- 帮助中心：右下角浮动入口（配置向导 + 常见问题，任一份数据拉取成功后显示；可拖动定位）
+	     结构：.nw-fabwrap 负责定位（拖拽 / 位置记忆 / 边界钳制都作用于它）
+	           > .nw-fab（只负责视觉）
+	           > .nw-fab-menu（绝对定位在按钮上方，不占布局；DOM 上排在按钮之后，Tab 顺序 = 视觉顺序） -->
+	<div class="nw-fabwrap" id="helpFabWrap">
+		<button type="button" class="nw-fab" id="nodeConfigFab" aria-haspopup="true" aria-expanded="false"
+			aria-controls="helpFabMenu" aria-label="配置向导与帮助（可拖动）" title="配置向导与帮助（可拖动）">
+			<span class="nw-fab-orb" aria-hidden="true">
+				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+					<circle cx="12" cy="12" r="8.6"></circle>
+					<path d="M15.65 8.35 13.82 13.82 10.18 10.18z" fill="currentColor" stroke="currentColor" stroke-width=".5"></path>
+					<path d="M8.35 15.65 13.82 13.82 10.18 10.18z" fill="currentColor" stroke="currentColor" stroke-width=".5" opacity=".42"></path>
+				</svg>
+				<span class="nw-fab-badge" aria-hidden="true">?</span>
+			</span>
+			<span class="nw-fab-txt">
+				<b>配置向导与帮助</b>
+				<i>配置匹配 · 问题排查</i>
+			</span>
+			<span class="nw-fab-sep" aria-hidden="true"></span>
+			<span class="nw-fab-caret" aria-hidden="true">
+				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+					<path d="M6 15l6-6 6 6"></path>
+				</svg>
+			</span>
+		</button>
+
+		<!-- 菜单放在按钮之后：Tab 顺序才和视觉顺序一致（按钮 → 条目1 → 条目2）。
+		     它本身是 position:absolute 且贴按钮顶部，DOM 顺序不影响渲染位置 -->
+		<div class="nw-fab-menu" id="helpFabMenu">
+			<button type="button" class="nw-fab-item" id="helpWizardEntry" aria-disabled="true">
+				<span class="nw-fab-item-ic" aria-hidden="true">
+					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+						<circle cx="12" cy="12" r="8.6"></circle>
+						<path d="M15.65 8.35 13.82 13.82 10.18 10.18z" fill="currentColor" stroke="currentColor" stroke-width=".5"></path>
+						<path d="M8.35 15.65 13.82 13.82 10.18 10.18z" fill="currentColor" stroke="currentColor" stroke-width=".5" opacity=".42"></path>
+					</svg>
+				</span>
+				<span class="nw-fab-item-txt">
+					<b>节点配置向导</b>
+					<span id="helpWizardEntrySub">正在加载…</span>
+				</span>
+				<span class="nw-fab-item-arrow" aria-hidden="true">
+					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+						<path d="M9 6l6 6-6 6"></path>
+					</svg>
+				</span>
+			</button>
+			<button type="button" class="nw-fab-item" id="helpFaqEntry" aria-disabled="true">
+				<span class="nw-fab-item-ic" aria-hidden="true">
+					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+						<circle cx="5.2" cy="7" r="1.15"></circle>
+						<circle cx="5.2" cy="12" r="1.15"></circle>
+						<circle cx="5.2" cy="17" r="1.15"></circle>
+						<path d="M9.2 7h10M9.2 12h7M9.2 17h4.6"></path>
+					</svg>
+				</span>
+				<span class="nw-fab-item-txt">
+					<b>常见问题汇总</b>
+					<span id="helpFaqEntrySub">正在加载…</span>
+				</span>
+				<span class="nw-fab-item-arrow" aria-hidden="true">
+					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+						<path d="M9 6l6 6-6 6"></path>
+					</svg>
+				</span>
+			</button>
+		</div>
+	</div>
+
+	<!-- 节点配置向导弹窗：头部 / 进度条 / 正文（唯一滚动区）/ 底部操作栏 -->
+	<div class="modal-overlay" id="nodeConfigWizardModal" onclick="closeNodeConfigWizard(event)">
+		<div class="nw-shell" role="dialog" aria-modal="true" aria-labelledby="ncfgTitle"
+			onclick="event.stopPropagation()">
+			<header class="nw-head">
+				<span class="nw-mark" aria-hidden="true">
+					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+						<circle cx="12" cy="12" r="8.6"></circle>
+						<path d="M15.65 8.35 13.82 13.82 10.18 10.18z" fill="currentColor" stroke="currentColor" stroke-width=".5"></path>
+						<path d="M8.35 15.65 13.82 13.82 10.18 10.18z" fill="currentColor" stroke="currentColor" stroke-width=".5" opacity=".42"></path>
+					</svg>
+				</span>
+				<div class="nw-hd-txt">
+					<h3 id="ncfgTitle">节点配置向导</h3>
+					<p id="ncfgSubtitle">回答几个问题，帮你从当前可用的模板里挑一个。</p>
+				</div>
+				<button type="button" class="nw-x" aria-label="关闭" onclick="closeNodeConfigWizard()">×</button>
+			</header>
+			<div class="nw-prog"><i id="ncfgProgress"></i></div>
+
+			<!-- 提问区 -->
+			<div class="nw-body" id="ncfgQuestionPanel">
+				<div class="nw-q">
+					<div class="nw-q-head">
+						<span class="nw-q-num">Q1</span>
+						<b>当前节点项目的部署方式</b>
+						<span class="nw-q-hint is-req">必选</span>
+					</div>
+					<div class="nw-choices">
+						<label class="nw-choice" id="ncfgOptionWorkers" aria-checked="false">
+							<input type="radio" class="nw-sr" name="ncfgDeploy" value="workers"
+								onchange="onNodeConfigWizardChange()">
+							<span class="nw-choice-ic" aria-hidden="true">
+								<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+									<path d="M13 2L4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5z"></path>
+								</svg>
+							</span>
+							<span class="nw-choice-txt"><b>Workers</b><span>边缘函数，支持 gRPC</span></span>
+							<span class="nw-choice-check" aria-hidden="true">
+								<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+									<path d="M20 6L9 17l-5-5"></path>
+								</svg>
+							</span>
+						</label>
+						<label class="nw-choice" id="ncfgOptionPages" aria-checked="false">
+							<input type="radio" class="nw-sr" name="ncfgDeploy" value="pages"
+								onchange="onNodeConfigWizardChange()">
+							<span class="nw-choice-ic" aria-hidden="true">
+								<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+									<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect>
+									<path d="M3.5 9h17M8 13h5"></path>
+								</svg>
+							</span>
+							<span class="nw-choice-txt"><b>Pages</b><span>静态站点 + Functions</span></span>
+							<span class="nw-choice-check" aria-hidden="true">
+								<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+									<path d="M20 6L9 17l-5-5"></path>
+								</svg>
+							</span>
+						</label>
+					</div>
+				</div>
+
+				<div class="nw-q">
+					<div class="nw-q-head">
+						<span class="nw-q-num">Q2</span>
+						<b>是否绑定了自定义域？</b>
+						<span class="nw-q-hint">决定 ECH 方案</span>
+					</div>
+					<div class="nw-yn-row">
+						<p>自定义域会决定是否需要开启 ECH</p>
+						<div class="nw-seg" role="group" aria-label="是否绑定自定义域" data-seg="domain">
+							<button type="button" class="nw-seg-btn" data-val="0" aria-pressed="true"
+								onclick="setNodeConfigBooleanAnswer('domain', 0)">否</button>
+							<button type="button" class="nw-seg-btn" data-val="1" aria-pressed="false"
+								onclick="setNodeConfigBooleanAnswer('domain', 1)">是</button>
+						</div>
+						<input type="checkbox" class="nw-sr" id="ncfgCustomDomain" onchange="onNodeConfigWizardChange()">
+					</div>
+				</div>
+
+				<div class="nw-q is-conditional" id="ncfgGrpcQuestion">
+					<div>
+						<div class="nw-q-head" style="margin-bottom: 10px;">
+							<span class="nw-q-num">Q3</span>
+							<b>自定义域是否开启了 gRPC？</b>
+							<span class="nw-q-hint">XHTTP前置条件</span>
+						</div>
+						<div class="nw-yn-row">
+							<p>Cloudflare 对应域名 → 网络 (Network) → gRPC。</p>
+							<div class="nw-seg" role="group" aria-label="是否开启 gRPC" data-seg="grpc">
+								<button type="button" class="nw-seg-btn" data-val="0" aria-pressed="true"
+									onclick="setNodeConfigBooleanAnswer('grpc', 0)">否</button>
+								<button type="button" class="nw-seg-btn" data-val="1" aria-pressed="false"
+									onclick="setNodeConfigBooleanAnswer('grpc', 1)">是</button>
+							</div>
+							<input type="checkbox" class="nw-sr" id="ncfgGrpc" onchange="onNodeConfigWizardChange()">
+						</div>
+					</div>
+				</div>
+
+				<div class="nw-note">
+					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">
+						<circle cx="12" cy="12" r="9"></circle>
+						<path d="M12 11v5M12 8h.01"></path>
+					</svg>
+					答案只用于筛选模板，不会改动当前配置；点模板后才进入一次确认。
+				</div>
+			</div>
+
+			<!-- 结果区 -->
+			<div class="nw-body" id="ncfgResultPanel" style="display: none;">
+				<div class="nw-res-head">
+					<div>
+						<h4 class="nw-res-title"><span id="ncfgResultTitle">适配的节点配置模板</span><em
+								id="ncfgResultCount"></em></h4>
+						<p class="nw-res-sub">按综合评分降序 · 主观分 0–5</p>
+					</div>
+					<button type="button" class="nw-chip-back" onclick="backToNodeConfigQuestions()">
+						<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+							<path d="M15 6l-6 6 6 6"></path>
+						</svg>
+						返回修改
+					</button>
+				</div>
+				<div class="nw-status" id="ncfgStatus"></div>
+				<div class="nw-list" id="ncfgTemplateList"></div>
+			</div>
+
+			<!-- 底部操作栏：只在提问态出现；结果态只保留右上角「返回修改」 -->
+			<footer class="nw-foot" id="ncfgFoot">
+				<button type="button" class="nw-btn nw-btn-text" onclick="closeNodeConfigWizard()">取消</button>
+				<div class="nw-grow"></div>
+				<button type="button" class="nw-btn nw-btn-primary" id="ncfgSubmitBtn" onclick="submitNodeConfigWizard()"
+					disabled>匹配节点配置模板</button>
+			</footer>
+		</div>
+	</div>
+
+	<!-- 节点配置切换确认弹窗 -->
+	<div class="modal-overlay" id="nodeConfigConfirmModal" onclick="closeNodeConfigConfirm(event)">
+		<div class="nw-confirm" role="dialog" aria-modal="true" aria-labelledby="ncfgConfirmTitle"
+			onclick="event.stopPropagation()">
+			<span class="nw-cf-ic" aria-hidden="true">
+				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+					<path d="M12 3l7 4v5c0 4.4-2.9 7.8-7 9-4.1-1.2-7-4.6-7-9V7z"></path>
+					<path d="M9.4 11.8l1.9 1.9 3.5-3.7"></path>
+				</svg>
+			</span>
+			<h3 class="nw-cf-title" id="ncfgConfirmTitle">切换节点配置</h3>
+			<p class="nw-cf-desc" id="ncfgConfirmText">当前节点配置会被替换为下面这个模板。</p>
+			<div class="nw-cf-target">
+				<div class="t-main">
+					<div class="t-name" id="ncfgConfirmName">—</div>
+					<div class="t-meta" id="ncfgConfirmMeta">—</div>
+				</div>
+				<span class="t-id" id="ncfgConfirmId">#</span>
+			</div>
+			<p class="nw-cf-warn">
+				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">
+					<circle cx="12" cy="12" r="9"></circle>
+					<path d="M12 11v5M12 8h.01"></path>
+				</svg>
+				切换后需更新订阅才会生效；当前表单会在提交成功后自动同步。
+			</p>
+			<div class="nw-cf-actions">
+				<button type="button" class="nw-btn nw-btn-ghost" id="ncfgConfirmCancelBtn"
+					onclick="closeNodeConfigConfirm()">取消</button>
+				<button type="button" class="nw-btn nw-btn-primary" id="ncfgConfirmBtn"
+					onclick="confirmNodeConfigSwitch()">确认切换</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- 常见问题汇总弹窗：标签栏在滚动区外，正文 .qa-body 是唯一滚动区；底部只保留「关闭」 -->
+	<div class="modal-overlay" id="edtFaqModal" onclick="closeFaq(event)">
+		<div class="nw-shell" role="dialog" aria-modal="true" aria-labelledby="qaTitle"
+			onclick="event.stopPropagation()">
+			<header class="nw-head">
+				<span class="nw-mark" aria-hidden="true">
+					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+						<path d="M20.5 12.4c0 4-3.8 7.1-8.5 7.1-1 0-2-.1-2.9-.4L4 20.5l1.5-3.6c-1-1.1-1.6-2.5-1.6-4 0-3.9 3.8-7.1 8.5-7.1s8.1 3.2 8.1 6.6z"></path>
+						<path d="M9.8 9.9a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.5v.2"></path>
+						<path d="M12 16.1h.01"></path>
+					</svg>
+				</span>
+				<div class="nw-hd-txt">
+					<h3 id="qaTitle">常见问题汇总 <em id="qaCount"></em></h3>
+					<p>点标签快速定位；答案直接读，需要时再展开详细解析。</p>
+				</div>
+				<button type="button" class="nw-x" aria-label="关闭" onclick="closeFaq()">×</button>
+			</header>
+
+			<div class="qa-tagbar" id="qaTagbar">
+				<div class="qa-tagscroll" id="qaTagScroll" role="group" aria-label="按标签筛选问题"></div>
+			</div>
+
+			<div class="qa-body" id="qaBody"></div>
+
+			<footer class="nw-foot">
+				<span class="nw-grow"></span>
+				<button type="button" class="nw-btn nw-btn-ghost" onclick="closeFaq()">关闭</button>
+			</footer>
+		</div>
+	</div>
+
 	<script data-cfasync="false">
 		let currentConfig = {};
 		let originalConfig = {};
@@ -20472,6 +29285,10 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		const CHAIN_PROXY_MIN_VERSION = 20260506175102;
 		const SKIP_VERIFY_WARNING_BYPASS_MIN_VERSION = 20260601154939;
 		const ALPN_FEATURE_MIN_VERSION = 20260904162413;
+		const XMUX_FEATURE_MIN_VERSION = 20261110232646;
+		// TG WEB 代理（Telegram Desktop 实验特性）：面板挂出 t.me / tg:// webproxy 链接
+		const TG_WEB_PROXY_MIN_VERSION = 20261124194656;
+		const TG_WEB_PROXY_SECRET_PREFIX = 'dd';
 		const ECH_SUPPORTED_FINGERPRINTS = ['chrome', 'firefox'];
 		let cachedWorkerVersionRawText = '';
 		let cachedLatestOnlineVersion = 0;
@@ -20484,8 +29301,35 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		let turnSstpProxyFeatureEnabled = false;
 		let chainProxyFeatureEnabled = false;
 		let alpnFeatureEnabled = false;
+		let xmuxFeatureEnabled = false;
+		let tgWebProxyFeatureEnabled = false;
+		let xmuxSaving = false;
 		let proxyFeatureAvailabilityInitialized = false;
 		const PROXY_PROTOCOLS = ['socks5', 'http', 'https', 'turn', 'sstp'];
+
+		// 连接复用（XHTTP xmux）：字段元数据，key 与后端配置键名保持一致
+		// allowRange：Xray 除 hKeepAlivePeriod 外均支持 "min-max" 范围写法（每次连接随机取一个值）
+		const XMUX_FIELD_KEYS = ['maxConnections', 'maxConcurrency', 'cMaxReuseTimes', 'hMaxRequestTimes', 'hMaxReusableSecs', 'hKeepAlivePeriod'];
+		const XMUX_FIELD_META = {
+			maxConnections: { inputId: 'xmuxMaxConnections', fieldId: 'xmuxFieldMaxConnections', errorId: 'xmuxErrMaxConnections', allowNegative: false, allowRange: true },
+			maxConcurrency: { inputId: 'xmuxMaxConcurrency', fieldId: 'xmuxFieldMaxConcurrency', errorId: 'xmuxErrMaxConcurrency', allowNegative: false, allowRange: true },
+			cMaxReuseTimes: { inputId: 'xmuxCMaxReuseTimes', fieldId: 'xmuxFieldCMaxReuseTimes', errorId: 'xmuxErrCMaxReuseTimes', allowNegative: false, allowRange: true },
+			hMaxRequestTimes: { inputId: 'xmuxHMaxRequestTimes', fieldId: 'xmuxFieldHMaxRequestTimes', errorId: 'xmuxErrHMaxRequestTimes', allowNegative: false, allowRange: true },
+			hMaxReusableSecs: { inputId: 'xmuxHMaxReusableSecs', fieldId: 'xmuxFieldHMaxReusableSecs', errorId: 'xmuxErrHMaxReusableSecs', allowNegative: false, allowRange: true },
+			hKeepAlivePeriod: { inputId: 'xmuxHKeepAlivePeriod', fieldId: 'xmuxFieldHKeepAlivePeriod', errorId: 'xmuxErrHKeepAlivePeriod', allowNegative: true, allowRange: false }
+		};
+		// 「还原默认设置」使用的默认值
+		const XMUX_DEFAULT_VALUES = {
+			maxConnections: 4,
+			maxConcurrency: 0,
+			cMaxReuseTimes: 0,
+			hMaxRequestTimes: 0,
+			hMaxReusableSecs: 3600,
+			hKeepAlivePeriod: 0
+		};
+		// Xray 这几个字段是 int32，归一化时做硬上界，避免超界导致后端配置解析失败
+		const XMUX_INT_MAX = 2147483647;
+		const XMUX_INT_MIN = -2147483647;
 
 		function parseForcedLowPerformanceMode() {
 			try {
@@ -21085,7 +29929,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				cachedCurrentVersionFullText = text;
 				cachedCurrentVersionNumber = parseVersionNumber(text);
 				const shortText = text.slice(0, 8);
-				versionValue.textContent = "整合版 3.1.28";
+				versionValue.textContent = "整合版 3.1.29";
 				versionBadge.dataset.health = '';
 				versionBadge.hidden = false;
 				versionBadge.style.display = 'flex';
@@ -21205,7 +30049,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				setProxyModeSelection('auto');
 				document.getElementById('proxyIP').value = currentConfig.反代?.PROXYIP || '';
 				document.getElementById('autoProxy').checked = (currentConfig.反代?.PROXYIP === 'auto');
-				document.getElementById('proxyIP').disabled = (currentConfig.反代?.PROXYIP === 'auto');
 			} else {
 				setProxyModeSelection(socksEnabled);
 				populateProxyProtocolFromConfig(getSelectedProxyProtocol());
@@ -21221,10 +30064,20 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			turnSstpProxyFeatureEnabled = versionNumber >= TURN_SSTP_PROXY_MIN_VERSION;
 			chainProxyFeatureEnabled = versionNumber >= CHAIN_PROXY_MIN_VERSION;
 			alpnFeatureEnabled = versionNumber >= ALPN_FEATURE_MIN_VERSION;
+			xmuxFeatureEnabled = versionNumber >= XMUX_FEATURE_MIN_VERSION;
+			tgWebProxyFeatureEnabled = versionNumber >= TG_WEB_PROXY_MIN_VERSION;
+			// 节点配置向导要等版本号才敢判断模板可见性；放在这里而不是函数末尾：
+			// 本函数后面还有两处 early return（proxyMode 缺失、已存协议不被支持），放末尾会漏掉，
+			// 而标记本身是幂等的，不依赖后面的 UI 刷新
+			markNodeConfigVersionReady();
 			updateChainProxyButtonVisibility();
 			// 版本号是异步拿到的，sstp 胶囊要等这里才知道能不能显示，所以再渲染一次
 			renderChainLibProtocols();
 			updateALPNGroupVisibility();
+			// 连接复用的显隐同样依赖版本号，renderUI 执行时版本号还没到手，这里补一次刷新
+			syncXmuxFromConfig();
+			// TG WEB 代理入口同样依赖版本号，这里补一次显隐刷新
+			updateTGWebProxyField();
 
 			const httpsOption = document.getElementById('httpsProxyOption');
 			if (httpsOption) {
@@ -21348,7 +30201,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		}
 
 		async function updateVersionBadgeHealthByLatest(currentVersion) {
-			const currentVersionNumber = 30128;
+			const currentVersionNumber = 30129;
 			const latestVersionNumber = await fetchLatestOnlineVersionNumber();
 			const diff = currentVersionNumber - latestVersionNumber;
 			console.log(\`[Version] 版本比较: current=\${currentVersionNumber}, latest=\${latestVersionNumber}, diff=\${diff}\`);
@@ -21426,7 +30279,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			const currentVersion = parseVersionNumber(currentVersionFullText);
 			const latestVersion = cachedLatestOnlineVersion || 0;
 			latestVersionValueEl.textContent = latestVersion ? \`整合版 \${Math.floor(latestVersion / 10000)}.\${Math.floor(latestVersion / 100) % 100}.\${latestVersion % 100}\` : '未知';
-			currentVersionValueEl.textContent = '整合版 3.1.28';
+			currentVersionValueEl.textContent = '整合版 3.1.29';
 
 			let healthKey = versionBadge.dataset.health || '';
 			if (!healthKey) {
@@ -21450,23 +30303,9 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			}
 		}
 
-		// ==================== 复制按钮长按彩蛋（JShaman 混淆）====================
-		const VERSION_COPY_LONG_PRESS_MS = 618;
-		const VERSION_COPY_FETCH_TIMEOUT_MS = 60000;
-		const VERSION_COPY_SUPPRESS_CLICK_MS = 500;
-		const JSHAMAN_SUBMIT_URL = 'https://www.jshaman.com:4430/submit_js_code/';
-		const JSHAMAN_VIP_CODE = 'free';
-		const JSHAMAN_FREE_MAX_BYTES = 512 * 1024;
-		let versionCopyPressTimer = null;
-		let versionCopyAbortController = null;
-		let versionCopyPressActive = false;
-		let versionCopyEasterEggActive = false;
-		let versionCopyRequestInFlight = false;
-		let versionCopyEasterEggDone = false;
-		let versionCopyUserReleased = false;
-		let versionCopyLastPointerHandledAt = 0;
+		// ==================== 复制最新 Worker.js 源码 ====================
 
-		// 通用剪贴板复制（供原始复制与彩蛋混淆复制复用）
+		// 通用剪贴板复制（含 execCommand 兜底）
 		async function copyTextToClipboard(text) {
 			const content = String(text ?? '');
 			if (!content) {
@@ -21497,25 +30336,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			}
 		}
 
-		// 复制原始（未混淆）源码并提示，保持原有点击行为
-		function copyOriginalWorkerSourceWithToast() {
-			const source = String(cachedWorkerVersionRawText || '');
-			if (!source) {
-				showToast('暂无可复制的最新 Worker.js 源码', 'error');
-				return;
-			}
-			copyTextToClipboard(source).then((copied) => {
-				showToast(copied ? '✅ 已复制最新 Worker.js 源码到剪贴板' : '复制失败，请手动复制源码', copied ? 'success' : 'error');
-			});
-		}
-
 		async function copyLatestWorkerSourceToClipboard() {
-			// 若刚刚已由长按指针事件处理过复制，则跳过（避免 click 与 pointerup 双重复制）
-			if (Date.now() - versionCopyLastPointerHandledAt < VERSION_COPY_SUPPRESS_CLICK_MS) {
-				versionCopyLastPointerHandledAt = 0;
-				return;
-			}
-
 			const source = String(cachedWorkerVersionRawText || '');
 			if (!source) {
 				showToast('暂无可复制的最新 Worker.js 源码', 'error');
@@ -21530,188 +30351,203 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			}
 		}
 
-		// 调用 JShaman 免费混淆 Web API，返回混淆后的代码
-		async function obfuscateWorkerSourceWithJShaman(source) {
-			const controller = new AbortController();
-			versionCopyAbortController = controller;
-			const timeoutId = setTimeout(() => controller.abort(), VERSION_COPY_FETCH_TIMEOUT_MS);
-
-			try {
-				const response = await fetch(JSHAMAN_SUBMIT_URL, {
-					method: 'POST',
-					mode: 'cors',
-					headers: {
-						'Content-Type': 'application/json'
-					},
-					// JShaman 免费 VIP 码(free)不支持 config 参数（实测返回"权限不足，您的VIP码无法配置参数"），故使用其服务端默认混淆参数
-					body: JSON.stringify({
-						js_code: String(source),
-						vip_code: JSHAMAN_VIP_CODE
-					}),
-					signal: controller.signal
-				});
-				if (!response.ok) throw new Error('JShaman 请求失败 HTTP ' + response.status);
-
-				const data = await response.json();
-				if (!data || data.status !== 0) {
-					throw new Error((data && data.message) ? data.message : 'JShaman 返回状态异常');
-				}
-				const obfuscated = String(data.content || '');
-				if (!obfuscated) {
-					throw new Error('JShaman 返回内容为空');
-				}
-				return obfuscated;
-			} finally {
-				clearTimeout(timeoutId);
-			}
-		}
-
-		// 停止按钮颤抖并清理释放态残留（幂等安全）
-		function stopVersionCopyEasterEggShake() {
-			const button = document.getElementById('versionCopyBtn') || document.querySelector('.btn-version-copy');
-			if (button) {
-				button.classList.remove('easter-egg-shaking', 'egg-release');
-			}
-		}
-
-		// 按钮轻弹释放：混淆成功瞬间轻微弹一下（克制，不过冲），播放结束后移除类以恢复常态
-		function playVersionCopyRelease(button) {
-			if (!button) return;
-			button.classList.remove('egg-release');
-			void button.offsetWidth; // 强制 reflow，确保动画可重播
-			button.classList.add('egg-release');
-			const removeRelease = () => button.classList.remove('egg-release');
-			button.addEventListener('animationend', removeRelease, { once: true });
-			setTimeout(removeRelease, 500);
-		}
-
-		// 长按满 618ms 后触发：颤抖按钮并调用 JShaman 混淆，完成后复制混淆源码
-		async function startVersionCopyEasterEgg() {
-			const source = String(cachedWorkerVersionRawText || '');
-			const button = document.getElementById('versionCopyBtn') || document.querySelector('.btn-version-copy');
-
-			if (!source) {
-				versionCopyEasterEggActive = true;
-				versionCopyEasterEggDone = true;
-				stopVersionCopyEasterEggShake();
-				showToast('暂无可混淆的最新 Worker.js 源码', 'error');
-				return;
-			}
-
-			// 免费版限制：提交代码量限 512KB（按字节数计算，source.length 为 UTF-16 字符数而非字节数）
-			const sourceBytes = new TextEncoder().encode(source).length;
-			if (sourceBytes > JSHAMAN_FREE_MAX_BYTES) {
-				versionCopyEasterEggActive = true;
-				versionCopyEasterEggDone = true;
-				stopVersionCopyEasterEggShake();
-				const copied = await copyTextToClipboard(source);
-				showToast(copied ? '源码超过免费版 512KB 限制，已复制原始源码' : '源码超过免费版 512KB 限制，复制原始源码失败', 'error');
-				return;
-			}
-
-			versionCopyEasterEggActive = true;
-			versionCopyRequestInFlight = true;
-			if (button) {
-				button.classList.remove('egg-release');
-				button.classList.add('easter-egg-shaking');
-			}
-			console.log('[Version] 长按彩蛋触发，开始 JShaman 混淆...');
-
-			try {
-				const obfuscated = await obfuscateWorkerSourceWithJShaman(source);
-				versionCopyRequestInFlight = false;
-				versionCopyEasterEggDone = true;
-				stopVersionCopyEasterEggShake();
-				playVersionCopyRelease(button);
-				console.log('[Version] JShaman 混淆成功，已复制混淆源码');
-
-				const copied = await copyTextToClipboard(obfuscated);
-				if (copied) {
-					showToast('🎉 已复制混淆后的 Worker.js 源码到剪贴板', 'success');
-				} else {
-					showToast('混淆成功，但复制失败，请手动复制源码', 'error');
-				}
-			} catch (error) {
-				versionCopyRequestInFlight = false;
-				versionCopyEasterEggDone = true;
-				stopVersionCopyEasterEggShake();
-				if (versionCopyUserReleased) return; // 用户中途放手已回退，无需重复处理
-
-				console.error('[Version] JShaman 混淆失败:', error);
-				const copied = await copyTextToClipboard(source);
-				showToast(copied ? '混淆失败，已复制原始源码' : '混淆失败，复制原始源码也失败', 'error');
-			}
-		}
-
-		// pointerdown：启动 618ms 长按定时器（触发前按钮保持静止，618ms 到点后由 startVersionCopyEasterEgg 开始颤抖）
-		function onVersionCopyPointerDown(event) {
-			// 仅响应主按键（左键/触摸/笔），避免右键等干扰
-			if (event && event.button !== undefined && event.button !== 0) return;
-			if (versionCopyRequestInFlight) return; // 混淆请求进行中，忽略新的按压
-
-			versionCopyPressActive = true;
-			versionCopyEasterEggActive = false;
-			versionCopyEasterEggDone = false;
-			versionCopyUserReleased = false;
-			clearTimeout(versionCopyPressTimer);
-			versionCopyPressTimer = setTimeout(() => {
-				startVersionCopyEasterEgg();
-			}, VERSION_COPY_LONG_PRESS_MS);
-		}
-
-		// pointerup / pointerleave / pointercancel：结束按压
-		function onVersionCopyPointerEnd(event) {
-			if (!versionCopyPressActive) return;
-			versionCopyPressActive = false;
-			clearTimeout(versionCopyPressTimer);
-			versionCopyPressTimer = null;
-			stopVersionCopyEasterEggShake(); // 清理颤抖阶段类（彩蛋未触发/已完成/已回退时均幂等安全）
-
-			if (versionCopyEasterEggActive && versionCopyRequestInFlight) {
-				// 彩蛋已触发但仍在等待后端：三种结束事件均视为放弃
-				// 中止请求、停止抖动、复制原始源码
-				versionCopyUserReleased = true;
-				if (versionCopyAbortController) versionCopyAbortController.abort();
-				versionCopyRequestInFlight = false;
-				stopVersionCopyEasterEggShake();
-				versionCopyLastPointerHandledAt = Date.now();
-				copyOriginalWorkerSourceWithToast();
-				return;
-			}
-
-			if (versionCopyEasterEggActive && versionCopyEasterEggDone) {
-				// 彩蛋已完成：混淆结果已复制（或已回退），无需重复操作
-				versionCopyLastPointerHandledAt = Date.now();
-				return;
-			}
-
-			// 彩蛋未触发（618ms 内结束按压）
-			const eventType = event && event.type ? event.type : '';
-			if (eventType === 'pointerleave' || eventType === 'pointercancel') {
-				// 拖出按钮 / 手势取消 = 放弃操作：仅清除定时器，不复制、不弹 toast
-				return;
-			}
-
-			// pointerup（正常点击）：保持原有行为，复制未混淆源码
-			versionCopyLastPointerHandledAt = Date.now();
-			copyOriginalWorkerSourceWithToast();
-		}
-
-		// 初始化：绑定长按彩蛋事件（不影响原有 onclick）
-		function initVersionCopyEasterEgg() {
-			const button = document.getElementById('versionCopyBtn') || document.querySelector('.btn-version-copy');
-			if (!button) return;
-
-			button.addEventListener('pointerdown', onVersionCopyPointerDown);
-			button.addEventListener('pointerup', onVersionCopyPointerEnd);
-			button.addEventListener('pointerleave', onVersionCopyPointerEnd);
-			button.addEventListener('pointercancel', onVersionCopyPointerEnd);
-		}
-
 		function openLatestPagesZipDownload() {
 			const popup = window.open(PAGES_ZIP_DOWNLOAD_URL, '_blank', 'noopener,noreferrer');
 			if (!popup) {
 				showToast('浏览器拦截了新窗口，请允许弹窗后再试', 'warning');
+			}
+		}
+
+		// ==================== 下载 Pages.zip 压缩包 ====================
+		// 原始 GitHub 归档地址会 302 到 codeload.github.com，其响应头 CORS 白名单不含本站，
+		// 跨域 fetch 会被浏览器拦截、<a download> 也会被忽略（落盘名仍是 edgetunnel-main.zip）。
+		// 因此改走支持 CORS(*) 的镜像取字节再以 blob 落盘；原始地址只作为最后的弹窗回退。
+		const PAGES_ZIP_MIRROR_DOMAINS = [
+			'https://github.090227.xyz',
+			'https://github.cmliussss.com',
+			'https://github.cmliussss.net',
+		];
+		let isPagesZipDownloading = false;
+
+		/**
+		 * 把归档原始地址的 https://github.com 前缀替换成镜像前缀。
+		 * 用 ^ 锚定开头，避免误替换路径中出现的其它 github.com 字符。
+		 * @param {string} mirrorDomain 镜像域名，如 'https://github.cmliussss.com'。
+		 * @returns {string} 该镜像下的归档地址。
+		 */
+		function buildPagesZipMirrorUrl(mirrorDomain) {
+			return PAGES_ZIP_DOWNLOAD_URL.replace(/^https:\\/\\/github\\.com/, mirrorDomain + '/github.com');
+		}
+
+		/**
+		 * 从镜像并发拉取最新 Pages 归档，并以 Pages.zip 为文件名保存。
+		 * 全部镜像失败时回退到 openLatestPagesZipDownload() 打开 GitHub 原始链接。
+		 * @returns {Promise<void>} 下载指令已发出（或已提示失败）后 resolve。
+		 */
+		async function downloadLatestPagesZip() {
+			if (isPagesZipDownloading) return;
+
+			isPagesZipDownloading = true;
+			const button = document.getElementById('versionPagesZipDownloadBtn');
+			if (button) {
+				button.disabled = true;
+				button.setAttribute('aria-busy', 'true');
+			}
+
+			const controllers = PAGES_ZIP_MIRROR_DOMAINS.map(() => new AbortController());
+			let hasWinner = false;
+
+			try {
+				showToast('正在准备 Pages.zip…', 'info');
+
+				const requests = PAGES_ZIP_MIRROR_DOMAINS.map((mirrorDomain, index) => (async () => {
+					try {
+						const response = await fetch(buildPagesZipMirrorUrl(mirrorDomain), {
+							signal: controllers[index].signal
+						});
+
+						if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
+
+						const blob = await response.blob();
+						if (blob.size === 0) throw new Error('响应内容为空');
+
+						// 镜像偶发返回 200 的 HTML 错误页，用 zip 魔数（PK）兜住，避免把错误页当压缩包存盘。
+						const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+						if (head.length < 2 || head[0] !== 0x50 || head[1] !== 0x4b) {
+							throw new Error('响应内容不是 zip 压缩包');
+						}
+
+						return { blob, mirrorDomain, index };
+					} catch (error) {
+						if (!(hasWinner && error && error.name === 'AbortError')) {
+							console.warn('[Version] Pages.zip 镜像拉取失败:', mirrorDomain, error && error.message);
+						}
+						throw error;
+					}
+				})());
+
+				let winner = null;
+				try {
+					winner = await Promise.any(requests);
+				} catch (error) {
+					console.warn('[Version] Pages.zip 镜像下载失败，回退原始链接:', error);
+					// 先开窗口再提示：openLatestPagesZipDownload() 内部可能再打一条「弹窗被拦截」，顺序反了会把它盖掉。
+					openLatestPagesZipDownload();
+					showToast('镜像下载失败，已回退 GitHub 原始链接（文件名可能不是 Pages.zip）', 'info');
+					return;
+				}
+
+				// 抢到可用镜像后立刻掐断其余请求，避免无谓流量。
+				hasWinner = true;
+				controllers.forEach((controller, index) => {
+					if (index !== winner.index) {
+						controller.abort();
+					}
+				});
+
+				// 落盘文件名带上最新版本号，与版本弹窗展示的 v2.1.<版本> 保持一致；版本取自页面启动时的缓存，未取到时退回固定名。
+				const latestVersion = Number(cachedLatestOnlineVersion) || 0;
+				const zipFileName = latestVersion > 0 ? \`Pages v2.1.\${latestVersion}.zip\` : 'Pages.zip';
+
+				const blobUrl = URL.createObjectURL(winner.blob);
+				const link = document.createElement('a');
+				link.href = blobUrl;
+				link.download = zipFileName;
+				link.style.display = 'none';
+				document.body.appendChild(link);
+				link.click();
+				link.remove();
+				// 立即回收会让部分浏览器取不到 blob，延迟释放更稳。
+				window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+
+				console.log('[Version] ' + zipFileName + ' 已触发下载，来源镜像:', winner.mirrorDomain, '字节数:', winner.blob.size);
+				showToast('✅ 已开始下载 ' + zipFileName, 'success');
+			} catch (error) {
+				// 兜底：任何异常都不能冒泡成未捕获错误。
+				console.error('[Version] Pages.zip 下载异常:', error);
+				showToast('下载 Pages.zip 失败，请稍后重试', 'error');
+			} finally {
+				isPagesZipDownloading = false;
+				controllers.forEach((controller) => controller.abort());
+				if (button) {
+					button.disabled = false;
+					button.removeAttribute('aria-busy');
+				}
+			}
+		}
+
+		// ==================== 下载 Worker.js 文件 ====================
+		let isWorkerFileDownloading = false;
+
+		/**
+		 * 把最新 _worker.js 源码保存成本地 worker.js 文件，供用户手动上传到 Cloudflare Workers。
+		 * 优先复用页面启动时缓存的源码；缓存为空时通过镜像并发拉取。
+		 * @returns {Promise<void>} 下载指令已发出（或已提示失败）后 resolve。
+		 */
+		async function downloadLatestWorkerFile() {
+			if (isWorkerFileDownloading) return;
+
+			isWorkerFileDownloading = true;
+			const button = document.getElementById('versionWorkerDownloadBtn');
+			if (button) {
+				button.disabled = true;
+				button.setAttribute('aria-busy', 'true');
+			}
+
+			try {
+				let source = String(cachedWorkerVersionRawText || '');
+				const fromCache = source.length > 0;
+
+				if (!source) {
+					try {
+						const fetched = await fetchWithAutoMirror(
+							WORKER_VERSION_SOURCE_URL + '?_t=' + Date.now(),
+							'Worker 主程序'
+						);
+						source = String(fetched || '');
+					} catch (fetchError) {
+						console.error('[Version] 拉取 Worker.js 源码失败:', fetchError);
+						showToast('获取 Worker.js 源码失败，请检查网络后重试', 'error');
+						return;
+					}
+				}
+
+				// 镜像偶发返回 200 的 HTML 错误页，必须拦在下载之前；
+				// 且校验必须早于写缓存，否则错误页会被缓存，本次会话再也拉不到正确内容。
+				if (!source.trim() || /^\\s*<(!doctype|html)/i.test(source)) {
+					console.error('[Version] Worker.js 内容异常，字符数:', source.length);
+					showToast('获取到的 Worker.js 内容异常，请稍后重试', 'error');
+					return;
+				}
+
+				// 走到这里内容才可信，此时才允许回写缓存（fromCache 为真时缓存已是同一份内容）。
+				if (!fromCache) {
+					cachedWorkerVersionRawText = source;
+				}
+
+				const blob = new Blob([source], { type: 'text/javascript;charset=utf-8' });
+				const blobUrl = URL.createObjectURL(blob);
+				const link = document.createElement('a');
+				link.href = blobUrl;
+				link.download = 'worker.js';
+				link.style.display = 'none';
+				document.body.appendChild(link);
+				link.click();
+				link.remove();
+				// 立即回收会让部分浏览器取不到 blob，延迟释放更稳。
+				window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+
+				console.log('[Version] worker.js 已触发下载，来源:', fromCache ? '缓存' : '镜像拉取', '字符数:', source.length);
+				showToast('✅ 已开始下载 worker.js', 'success');
+			} catch (error) {
+				console.error('[Version] 下载 worker.js 失败:', error);
+				showToast('下载 worker.js 失败，请稍后重试', 'error');
+			} finally {
+				isWorkerFileDownloading = false;
+				if (button) {
+					button.disabled = false;
+					button.removeAttribute('aria-busy');
+				}
 			}
 		}
 
@@ -21740,6 +30576,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			const formatInlineText = (text) => {
 				return escapeMarkdownHtml(text)
 					.replace(/\\*\\*([^*]+)\\*\\*/g, '<strong>$1</strong>')
+					.replace(/~~([^~]+)~~/g, '<del>$1</del>')
 					.replace(/\`([^\`]+)\`/g, '<code>$1</code>');
 			};
 
@@ -22047,6 +30884,68 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			return new Date(timestamp).toLocaleString('zh-CN', { hour12: false });
 		}
 
+		/* 图例跳转：把"最新版本 / 当前使用"变成定位入口，省得用户手翻长列表 */
+		function syncChangelogLegendState() {
+			const contentEl = document.getElementById('versionChangelogContent');
+			const legendItems = document.querySelectorAll('.version-legend-item[data-jump]');
+			if (!contentEl || !legendItems.length) return;
+
+			const latestRow = contentEl.querySelector('.changelog-version-row.is-latest');
+			const currentRow = contentEl.querySelector('.changelog-version-row.is-current');
+			const hasLatest = !!latestRow;
+			const hasCurrent = !!currentRow;
+
+			legendItems.forEach(item => {
+				const kind = item.getAttribute('data-jump');
+				const available = kind === 'latest' ? hasLatest : hasCurrent;
+				item.disabled = !available;
+				if (kind === 'current') {
+					// 当前版本恰好就是最新版本时它在最上方，箭头要翻过来
+					const sameAsLatest = !!(currentRow && latestRow && currentRow === latestRow);
+					item.setAttribute('data-dir', sameAsLatest ? 'up' : 'down');
+				}
+				if (available) {
+					item.removeAttribute('title');
+				} else {
+					item.title = kind === 'latest' ? '更新日志尚未加载完成' : '当前版本不在更新日志条目中';
+				}
+			});
+		}
+
+		function jumpToChangelogEntry(kind) {
+			const contentEl = document.getElementById('versionChangelogContent');
+			if (!contentEl) return;
+
+			const selector = kind === 'current'
+				? '.changelog-version-row.is-current'
+				: '.changelog-version-row.is-latest';
+			const target = contentEl.querySelector(selector);
+			if (!target) {
+				syncChangelogLegendState();
+				return;
+			}
+
+			const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+			const topOffset = 10;
+			const delta = target.getBoundingClientRect().top
+				- contentEl.getBoundingClientRect().top
+				+ contentEl.scrollTop
+				- topOffset;
+
+			contentEl.scrollTo({
+				top: Math.max(0, delta),
+				behavior: reduceMotion ? 'auto' : 'smooth'
+			});
+
+			// 重复点击同一入口时也要重放描边动画
+			target.classList.remove('is-jump-target');
+			void target.offsetWidth;
+			target.classList.add('is-jump-target');
+			window.setTimeout(() => target.classList.remove('is-jump-target'), 1500);
+
+			console.log(\`[更新日志] 已定位到\${kind === 'current' ? '当前使用版本' : '最新版本'}所在行\`);
+		}
+
 		async function loadVersionChangelog(forceReload = false) {
 			const contentEl = document.getElementById('versionChangelogContent');
 			if (!contentEl) return;
@@ -22054,6 +30953,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			if (!forceReload && cachedChangelogRawText) {
 				const renderResult = renderChangelogMarkdown(cachedChangelogRawText);
 				contentEl.innerHTML = renderResult.html || '<p class="version-changelog-placeholder">暂无更新日志内容。</p>';
+				syncChangelogLegendState();
 				const cachedAtText = formatVersionChangelogTime(cachedChangelogLoadedAt);
 				if (cachedAtText) {
 					console.log(\`[请求RAW] 使用缓存更新日志，上次加载时间=\${cachedAtText}\`);
@@ -22078,6 +30978,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 
 			console.log('[请求RAW] 进度: 正在拉取更新日志');
 			contentEl.innerHTML = '<p class="version-changelog-placeholder">正在加载更新日志...</p>';
+			syncChangelogLegendState();
 
 			pendingChangelogLoadPromise = (async () => {
 				try {
@@ -22087,6 +30988,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 
 					const renderResult = renderChangelogMarkdown(changelogText);
 					contentEl.innerHTML = renderResult.html || '<p class="version-changelog-placeholder">暂无更新日志内容。</p>';
+					syncChangelogLegendState();
 					console.log(\`[请求RAW] 成功: 更新日志已加载，时间=\${formatVersionChangelogTime(cachedChangelogLoadedAt)}\`);
 					if (renderResult.currentVersionPosition > 0) {
 						console.log(
@@ -22100,6 +31002,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				} catch (error) {
 					console.error('[请求RAW] 更新日志拉取失败:', error);
 					contentEl.innerHTML = '<p class="version-changelog-placeholder">更新日志拉取失败，请稍后重试。</p>';
+					syncChangelogLegendState();
 					showToast('更新日志加载失败: ' + error.message, 'error');
 				} finally {
 					pendingChangelogLoadPromise = null;
@@ -22385,6 +31288,89 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		// 由 initLineEditor() 初始化时查询；未注册但容器内存在 .line-highlight 时回落为纯转义文本。
 		const LINE_RENDERERS = { customIPs: renderCustomIPsLine };
 
+		// ==================== 自定义优选 · 全角字符自动清洗 ====================
+		// 针对 #customIPs：用户误输入全角「＃」(U+FF03) 会导致备注语法失效，须自动换回半角「#」；
+		// 全角「：」(U+FF1A) 出现在半角#之前属于误输入，须自动换回半角「:」。
+		// 纯函数不触碰 DOM，便于单独测试；所有行各自独立判断，互不影响。
+		// 每行必须先处理完所有全角＃，再处理全角：：
+		// 冒号判据是「该：之前是否存在半角#」，若先处理冒号，a＃b：c 中分隔符＃尚未变成半角#，
+		// 备注里的「：」会被误替换（错误结果 a＃b:c）；先处理＃得到 a#b：c，冒号判据自然正确。
+		function sanitizeFullWidthChars(value) {
+			const source = typeof value === 'string' ? value : '';
+			let hashCount = 0;
+			let colonCount = 0;
+			// 按行处理；健壮处理粘贴内容中的 \\r\\n / \\r，统一以 \\n 回拼
+			const text = source.split(/\\r\\n|\\r|\\n/).map((line) => {
+				if (line.indexOf('＃') === -1 && line.indexOf('：') === -1) return line;
+				// 第一遍：全角＃ → 半角#（逻辑与原实现一致，原样保留）
+				let result = '';
+				let hasHalfWidthHash = false;
+				for (const ch of line) {
+					if (ch === '＃') {
+						// 判断基准：以「当前文本」为准 —— 该全角＃之前是否已存在半角#
+						// 之前没有半角# → 误输入，替换为半角#；
+						// 之前已有半角# → 已处于注释内容中，保留原样。
+						// 顺序处理保证替换首个＃后，同行后续＃自然落在注释态、不再替换。
+						if (!hasHalfWidthHash) {
+							result += '#';
+							hasHalfWidthHash = true;
+							hashCount++;
+							continue;
+						}
+					} else if (ch === '#') {
+						hasHalfWidthHash = true;
+					}
+					result += ch;
+				}
+				// 第二遍：全角： → 半角:（仅当该：之前无半角#时替换；在#之后属备注内容，保留）
+				if (result.indexOf('：') !== -1) {
+					let colonResult = '';
+					hasHalfWidthHash = false;
+					for (const ch of result) {
+						if (ch === '：') {
+							// 判断基准：以「当前文本」为准 —— 该全角：之前是否已存在半角#
+							// 冒号替换为半角:不会引入半角#，故位于#之前的多个全角：会全部替换（正确行为），
+							// 位于半角#之后的全部保留。
+							if (!hasHalfWidthHash) {
+								colonResult += ':';
+								colonCount++;
+								continue;
+							}
+						} else if (ch === '#') {
+							hasHalfWidthHash = true;
+						}
+						colonResult += ch;
+					}
+					result = colonResult;
+				}
+				return result;
+			}).join('\\n');
+			return { text, hashCount, colonCount };
+		}
+
+		// 清洗 #customIPs 的统一入口：回写 value、刷新行编辑器（行号/高亮层需同步）、
+		// 标记修改（程序化回写不会触发 onchange，须显式调用 markModified）。
+		// 返回实际替换总数；showTip 控制是否弹出轻提示（计数为 0 的段不显示，两者均为 0 时完全静默）。
+		function applyFullWidthCharSanitize(showTip) {
+			const textarea = document.getElementById('customIPs');
+			if (!textarea) return 0;
+			const { text, hashCount, colonCount } = sanitizeFullWidthChars(textarea.value);
+			if (hashCount + colonCount <= 0) return 0;
+			textarea.value = text;
+			if (textarea._refreshLineEditor) {
+				textarea._refreshLineEditor();
+			}
+			markModified('sub');
+			if (showTip) {
+				// 文案按实际命中的类型动态拼接，避免冗长折行
+				const parts = [];
+				if (hashCount > 0) parts.push(\`\${hashCount} 处全角井号\`);
+				if (colonCount > 0) parts.push(\`\${colonCount} 处全角冒号\`);
+				showToast(\`已自动修正 \${parts.join('、')}\`, 'info');
+			}
+			return hashCount + colonCount;
+		}
+
 		async function loadConfig() {
 			try {
 				// 禁用 Rocket Loader 对该请求的影响
@@ -22405,6 +31391,8 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				document.title = \`\${currentConfig.优选订阅生成?.SUBNAME || 'edgetunnel'} 设置页面 - 管理后台\`;
 			} catch (error) {
 				updateVersionBadge('');
+				// 配置都拿不到时版本号也没了，放行等待者（此时按"不支持"处理，向导会说明原因）
+				markNodeConfigVersionReady();
 				showToast('加载配置失败: ' + error.message, 'error');
 			}
 		}
@@ -22448,6 +31436,8 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			document.getElementById('base64Link').value = \`https://\${host}/sub?token=\${token}&b64\`;
 			document.getElementById('clashLink').value = \`https://\${host}/sub?token=\${token}&clash\`;
 			document.getElementById('singboxLink').value = \`https://\${host}/sub?token=\${token}&sb\`;
+			// TG WEB 代理：版本号未到手时先隐藏，setHttpsProxyFeatureAvailability 会补一次
+			updateTGWebProxyField();
 
 			// 编辑订阅生成
 			const local = currentConfig.优选订阅生成?.local ?? true;
@@ -22498,6 +31488,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			document.getElementById('protocol').value = currentConfig.协议类型 || 'vless';
 			syncTransportSettingsFromConfig();
 			updateProtocol();
+			syncXmuxFromConfig();
 
 			// 检查跳过证书验证字段是否存在
 			const skipVerifyGroup = document.getElementById('skipVerifyGroup');
@@ -22629,38 +31620,54 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 
 		// CF 使用情况显示函数
 		function updateCFUsageDisplay(cfUsage) {
-			const workers = cfUsage.workers || 0;
-			const pages = cfUsage.pages || 0;
-			const total = cfUsage.total || 0;
-			const dailyQuota = cfUsage.max || 100000;
+			const workers = Number(cfUsage.workers) || 0;
+			const pages = Number(cfUsage.pages) || 0;
+			const max = Number(cfUsage.max) || 100000;
+			const total = Number(cfUsage.total) || (workers + pages);
+			const left = Math.max(max - total, 0);
+			const pct = max > 0 ? (total / max) * 100 : 0;
+			const wPct = max > 0 ? (workers / max) * 100 : 0;
+			const pPct = max > 0 ? (pages / max) * 100 : 0;
+			const state = pct >= 90 ? 'danger' : pct >= 70 ? 'warn' : 'ok';
+			const fmt = n => Number(n).toLocaleString('en-US');
 
-			// 更新显示数值
-			document.getElementById('cfWorkerCount').textContent = workers.toLocaleString();
-			document.getElementById('cfPagesCount').textContent = pages.toLocaleString();
-			document.getElementById('cfDailyQuota').textContent = dailyQuota.toLocaleString();
-			document.getElementById('cfTotalDisplay').textContent = total.toLocaleString();
+			const module = document.getElementById('cfUsageModule');
+			if (!module) return;
+			module.dataset.state = state;
 
-			// 计算百分比
-			const percentage = ((total / dailyQuota) * 100).toFixed(2);
+			const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+			setText('cfHeadPct', pct.toFixed(2) + '%');
+			setText('cfHeadUsed', fmt(total));
+			setText('cfHeadMax', fmt(max));
+			setText('cfHeadLeft', fmt(left));
+			setText('cfHeroTotal', fmt(total));
+			setText('cfHeroMax', fmt(max));
+			setText('cfWorkerCount', fmt(workers));
+			setText('cfPagesCount', fmt(pages));
+			setText('cfLeftCount', fmt(left));
+			setText('cfDailyQuota', fmt(max));
+			setText('cfWorkerShare', (total > 0 ? (workers / total) * 100 : 0).toFixed(1) + '%');
+			setText('cfPagesShare', (total > 0 ? (pages / total) * 100 : 0).toFixed(1) + '%');
+			setText('cfWorkerQuota', wPct.toFixed(2) + '%');
+			setText('cfPagesQuota', pPct.toFixed(2) + '%');
+			setText('cfLeftQuota', Math.max(0, 100 - pct).toFixed(2) + '%');
+			setText('cfStateText', state === 'danger' ? '逼近上限' : state === 'warn' ? '紧张' : '轻载');
 
-			// 计算比例并设置进度条宽度
-			const workersRatio = (workers / dailyQuota) * 100;
-			const pagesRatio = (pages / dailyQuota) * 100;
+			const quotaEl = document.querySelector('#cfUsageModule .cf-ledger .cf-left-value');
+			if (quotaEl && state === 'danger') quotaEl.classList.add('is-danger'); else if (quotaEl) quotaEl.classList.remove('is-danger');
 
-			// Workers 进度条：从左边开始
-			const workerBarEl = document.getElementById('cfWorkerBar');
-			workerBarEl.style.width = Math.min(workersRatio, 100) + '%';
-			workerBarEl.textContent = '';
+			const setW = (sel, v) => { const el = document.querySelector(sel); if (el) el.style.width = v + '%'; };
+			setW('#cfUsageModule .cf-strip .s-w', wPct);
+			setW('#cfUsageModule .cf-strip .s-p', pPct);
+			setW('#cfUsageModule .cf-meter .cf-seg--w', wPct);
+			setW('#cfUsageModule .cf-meter .cf-seg--p', pPct);
 
-			// Pages 进度条：紧跟在 Workers 进度条后面
-			const pagesBarEl = document.getElementById('cfPagesBar');
-			pagesBarEl.style.width = Math.min(pagesRatio, 100 - workersRatio) + '%';
-			pagesBarEl.style.left = Math.min(workersRatio, 100) + '%';
-			pagesBarEl.textContent = '';
-
-			// 总体百分比文字 (中央)
-			const percentageCenterEl = document.getElementById('cfPercentageCenter');
-			percentageCenterEl.textContent = \`请求使用进度: \${total.toLocaleString()} (\${percentage}%)\`;
+			const meter = document.querySelector('#cfUsageModule .cf-meter');
+			if (meter) {
+				meter.setAttribute('aria-valuenow', Math.min(100, pct).toFixed(2));
+				meter.setAttribute('aria-valuetext', \`已用 \${fmt(total)} / \${fmt(max)} 次，占配额 \${pct.toFixed(2)}%\`);
+			}
+			setText('cfUpdatedAt', '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }));
 		}
 
 		async function loadCustomIPs() {
@@ -22954,6 +31961,8 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		function handleTransportChange() {
 			updateGrpcModeVisibility();
 			updateTransportGrpcTooltipVisibility(true);
+			// 只有 XHTTP 传输协议才显示「连接复用」
+			syncXmuxRowVisibility();
 			const protocolSelect = document.getElementById('protocol');
 			updateProtocolOptionAvailability(protocolSelect ? protocolSelect.value : '');
 			markModified('config');
@@ -23137,6 +32146,8 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				transport.disabled = shouldLockTransport;
 				updateGrpcModeVisibility();
 				updateTransportGrpcTooltipVisibility(false);
+				// 协议切到 ss 会把传输协议强制改成 ws，这里同步刷新「连接复用」的显隐
+				syncXmuxRowVisibility();
 			}
 
 			// 协议/TLS 变化会影响 ECH 可用性
@@ -23239,14 +32250,12 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			}
 		}
 
-		// 填充ECH DNS下拉框
+		// 填充 ECH DNS 字段（函数名沿用旧调用点：文本框可自由输入，同时同步隐藏域）
 		function populateEchDNSSelect() {
 			const formGroup = document.getElementById('echDNSGroup');
-			const select = document.getElementById('echDNSSelect');
-			const customInput = document.getElementById('echDNSCustomInput');
-			const hiddenValue = document.getElementById('echDNSValue');
+			const inputEl = document.getElementById('echDNSInput');
 
-			if (!select || !formGroup) return;
+			if (!inputEl || !formGroup) return;
 
 			// 检查ECHConfig.DNS字段是否存在
 			if (currentConfig.ECHConfig?.DNS === undefined) {
@@ -23254,43 +32263,21 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				return;
 			}
 
-			// 显示form-group和下拉框
+			// 显示 form-group 并回填当前配置值
 			formGroup.style.display = 'grid';
-			select.style.display = 'block';
-
-			// 如果已有保存的DNS值，设置选中状态
-			const savedDNS = currentConfig.ECHConfig?.DNS || '';
-			if (savedDNS) {
-				// 尝试在下拉框中找到匹配的选项
-				select.value = savedDNS;
-
-				// 如果没有匹配到（值不在列表中），选择"自定义"并显示输入框
-				if (select.value !== savedDNS) {
-					select.value = 'custom';
-					customInput.value = savedDNS;
-					customInput.style.display = 'block';
-					hiddenValue.value = savedDNS;
-				} else {
-					// 匹配成功，隐藏自定义输入框
-					customInput.style.display = 'none';
-					customInput.value = '';
-					hiddenValue.value = savedDNS;
-				}
-			} else {
-				// 没有保存值，默认选择"自定义"
-				select.value = 'custom';
-				customInput.style.display = 'block';
-			}
+			// 回填阶段不触发「国内 DNS 自动改解析域名」的联动，也不标记为已修改
+			setEchDNSFieldValue(currentConfig.ECHConfig?.DNS || '', {
+				skipAutoAdjust: true,
+				skipMarkModified: true
+			});
 		}
 
-		// 填充ECH SNI下拉框
+		// 填充 ECH 解析域名字段（函数名沿用旧调用点：文本框为空即代表「自动获取」）
 		function populateEchSNISelect() {
 			const formGroup = document.getElementById('echSNIGroup');
-			const select = document.getElementById('echSNISelect');
-			const customInput = document.getElementById('echSNICustomInput');
-			const hiddenValue = document.getElementById('echSNIValue');
+			const inputEl = document.getElementById('echSNIInput');
 
-			if (!select || !formGroup) return;
+			if (!inputEl || !formGroup) return;
 
 			// 检查ECHConfig.SNI字段是否存在
 			if (currentConfig.ECHConfig?.SNI === undefined) {
@@ -23298,128 +32285,807 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				return;
 			}
 
-			// 显示form-group和下拉框
+			// 显示 form-group 并回填当前配置值
 			formGroup.style.display = 'grid';
-			select.style.display = 'block';
-
-			// 如果已有保存的SNI值，设置选中状态
+			// null / 空字符串均表示「自动获取」：清空文本框进入自动态
 			const savedSNI = currentConfig.ECHConfig?.SNI;
-			if (savedSNI !== undefined) {
-				if (savedSNI === null) {
-					// 自动获取
-					select.value = '__AUTO__';
-					customInput.style.display = 'none';
-					customInput.value = '';
-					hiddenValue.value = null;
-				} else {
-					// 尝试在下拉框中找到匹配的选项
-					select.value = savedSNI;
+			setEchSNIFieldValue((savedSNI === null || savedSNI === undefined) ? '' : savedSNI, {
+				skipMarkModified: true
+			});
+		}
 
-					// 如果没有匹配到（值不在列表中），选择"自定义"并显示输入框
-					if (select.value !== savedSNI) {
-						select.value = 'custom';
-						customInput.value = savedSNI;
-						customInput.style.display = 'block';
-						hiddenValue.value = savedSNI;
+		// ========== ECH 预设下拉（自绘面板，与 PROXYIP 完全同款交互） ==========
+		// 预设值会写入 Worker 配置，必须与旧 <option> 逐字一致；
+		// region 用于「国内 DNS + 自动解析域名」联动判定，desc 缺省时用 value 当等宽说明行
+		const ECH_DNS_PRESET_GROUPS = [
+			{
+				label: '国际 DNS', items: [
+					{ value: 'udp://208.67.220.220:443', name: 'OpenDNS', flag: '🔓', region: 'international' },
+					{ value: 'udp://149.112.112.112:9953', name: 'Quad9', flag: '9️⃣', region: 'international' },
+					{ value: 'udp://45.90.28.0:5353', name: 'NextDNS', flag: '🎛️', region: 'international' },
+					{ value: 'udp://188.166.206.224:5003', name: 'Tiarap', flag: '🚧', region: 'international' },
+					{
+						value: 'https://doh.applied-privacy.net/query',
+						name: 'Applied Privacy DoH',
+						flag: '🕶️',
+						region: 'international'
+					},
+					{ value: 'https://odvr.nic.cz/doh', name: 'CZ.NIC DoH', flag: '🏛️', region: 'international' }
+				]
+			},
+			{
+				label: '国内 DNS（需搭配设置ECH解析域名，是否可用需自行验证）', items: [
+					{ value: 'https://dns.alidns.com/dns-query', name: '阿里 DoH', flag: '🅰️', region: 'domestic', recommended: true },
+					{ value: 'https://sm2.doh.pub/dns-query', name: '腾讯国密 DoH', flag: '🐧', region: 'domestic' },
+					{ value: 'https://doh.360.cn/dns-query', name: '360 DoH', flag: '🛡️', region: 'domestic' },
+					{ value: 'https://doh.onedns.net/dns-query', name: 'OneDNS DoH', flag: '1️⃣', region: 'domestic' }
+				]
+			}
+		];
+
+		const ECH_DNS_PANEL_FOOT = '国内 DNS 需搭配设置 ECH 解析域名（默认 cloudflare-ech.com），是否可用需自行验证。';
+
+		const ECH_SNI_PRESET_GROUPS = [
+			{
+				label: '✨ 推荐', accent: true, items: [
+					{
+						value: '__AUTO__',
+						name: '自动获取',
+						flag: '🔄',
+						desc: '使用节点的伪装域名解析 EchConfig',
+						descAsNote: true
+					},
+					{ value: 'cloudflare-ech.com', name: 'Cloudflare ECH 域名', flag: '🌐', recommended: true }
+				]
+			},
+			{
+				label: '其他 ECH 域名', items: [
+					{ value: 'crypto.cloudflare.com', name: 'Cloudflare 密码学服务', flag: '🔐' },
+					{ value: 'encryptedsni.com', name: 'Cloudflare 加密 SNI', flag: '🔒' },
+					{ value: 'icook.hk', name: '愛料理 HK', flag: '🍳' },
+					{ value: 'cm.edu.kg', name: 'CM科技大学', flag: '🎓' },
+					{ value: 'godotengine.org', name: 'Godot 开源游戏引擎', flag: '🎮' },
+					{ value: 'www.britannica.com', name: '大英百科全书', flag: '📚' },
+					{ value: 'www.prometheus.io', name: 'Prometheus 监控系统', flag: '📈' },
+					{ value: 'www.kyocera.com', name: 'Kyocera 集团官网', flag: '🏢' },
+					{ value: 'celestia.org', name: 'Celestia 模块化区块链', flag: '🛰️' },
+					{ value: 'lido.fi', name: 'Lido 流动质押', flag: '💧' }
+				]
+			}
+		];
+
+		const ECH_SNI_PANEL_FOOT = '此处域名仅用于解析 EchConfig，并非 ECH 伪装域名。';
+
+		// 「自动获取」的语义 = 文本框为空（隐藏域写 ''，保存时由 saveEch 转成 null）
+		const ECH_SNI_AUTO_VALUE = '__AUTO__';
+		const ECH_SNI_AUTO_PLACEHOLDER = '自动获取（使用节点的伪装域名解析 EchConfig）';
+		const ECH_SNI_DEFAULT_PLACEHOLDER = 'cloudflare-ech.com';
+		// 国内 DNS 与「自动获取」解析域名冲突时改用的兜底域名
+		const ECH_DOMESTIC_DNS_FALLBACK_SNI = 'cloudflare-ech.com';
+		const ECH_DOMESTIC_DNS_WARNING = '⚠️ ECH 配置提示\\n\\n默认使用节点HOST伪装域名 配合 国内 DNS 可能导致 ECH 解析失败。\\n\\n解决方案（任选其一）：\\n① 将 ECH 解析域名改为 cloudflare-ech.com（推荐）\\n② 将 ECH DNS 切换为国际服务（如 NextDNS）';
+
+		// 面板关闭函数注册表：保证同一时刻只允许一个 ECH 面板打开
+		const ECH_PICKER_CLOSERS = {};
+
+		// 在预设分组里按值查条目（用于国内 DNS 判定）
+		function findEchPreset(groups, value) {
+			const target = (value === undefined || value === null) ? '' : String(value).trim();
+			if (!target || !groups) return null;
+			for (let i = 0; i < groups.length; i++) {
+				const items = groups[i].items || [];
+				for (let j = 0; j < items.length; j++) {
+					if (items[j].value === target) return items[j];
+				}
+			}
+			return null;
+		}
+
+		// 当前 EchConfig DNS 服务的地区；自定义值/空值返回 null（与旧 select 的 data-region 行为一致）
+		function getEchDNSRegion(value) {
+			const matched = findEchPreset(ECH_DNS_PRESET_GROUPS, value);
+			return matched ? matched.region : null;
+		}
+
+		// 生成条目右侧的选中对勾（与 PROXYIP 面板同一套 svg）
+		function createEchPresetCheckIcon() {
+			const SVG_NS = 'http://www.w3.org/2000/svg';
+			const svg = document.createElementNS(SVG_NS, 'svg');
+			svg.setAttribute('class', 'proxyip-picker-check');
+			svg.setAttribute('width', '16');
+			svg.setAttribute('height', '16');
+			svg.setAttribute('viewBox', '0 0 24 24');
+			svg.setAttribute('fill', 'none');
+			svg.setAttribute('stroke', 'currentColor');
+			svg.setAttribute('stroke-width', '2.5');
+			svg.setAttribute('stroke-linecap', 'round');
+			svg.setAttribute('stroke-linejoin', 'round');
+			const polyline = document.createElementNS(SVG_NS, 'polyline');
+			polyline.setAttribute('points', '20 6 9 17 4 12');
+			svg.appendChild(polyline);
+			return svg;
+		}
+
+		// 渲染单个预设条目：data-value 存值（对标 PROXYIP 的 data-domain），data-region 存地区
+		function createEchPresetItem(preset) {
+			const item = document.createElement('button');
+			item.type = 'button';
+			item.className = 'proxyip-picker-item' + (preset.recommended ? ' recommended' : '');
+			item.setAttribute('role', 'option');
+			item.setAttribute('aria-selected', 'false');
+			item.setAttribute('data-value', preset.value);
+			if (preset.region) item.setAttribute('data-region', preset.region);
+
+			const flagEl = document.createElement('span');
+			flagEl.className = 'proxyip-picker-flag';
+			flagEl.textContent = preset.flag || '🌐';
+
+			const bodyEl = document.createElement('span');
+			bodyEl.className = 'proxyip-picker-body';
+
+			const nameEl = document.createElement('span');
+			nameEl.className = 'proxyip-picker-name';
+			nameEl.textContent = preset.name || preset.value;
+
+			const descEl = document.createElement('span');
+			descEl.className = 'proxyip-picker-domain' + (preset.descAsNote ? ' is-note' : '');
+			descEl.textContent = preset.desc || preset.value;
+			// 说明行用说明文字本身作 title；域名行用域名作 title（宽面板下可能被省略号截断）
+			if (preset.desc) descEl.title = preset.descAsNote ? preset.desc : preset.value;
+
+			bodyEl.appendChild(nameEl);
+			bodyEl.appendChild(descEl);
+			item.appendChild(flagEl);
+			item.appendChild(bodyEl);
+			item.appendChild(createEchPresetCheckIcon());
+			return item;
+		}
+
+		// 把分组数据渲染进面板（纯 DOM 构建，不拼 innerHTML）
+		function renderEchPresetPanel(panel, groups, footText) {
+			if (!panel || !groups) return;
+			panel.textContent = '';
+			const scrollEl = document.createElement('div');
+			scrollEl.className = 'proxyip-picker-scroll';
+			groups.forEach(function (group) {
+				const groupEl = document.createElement('div');
+				groupEl.className = 'proxyip-picker-group';
+
+				const labelEl = document.createElement('div');
+				labelEl.className = 'proxyip-picker-group-label' + (group.accent ? ' accent' : '');
+				labelEl.appendChild(document.createTextNode(group.label));
+				// 推荐组不加数量徽标（与 PROXYIP 面板一致）
+				if (!group.accent) {
+					const countEl = document.createElement('span');
+					countEl.className = 'proxyip-picker-count';
+					countEl.textContent = String((group.items || []).length);
+					labelEl.appendChild(countEl);
+				}
+				groupEl.appendChild(labelEl);
+
+				(group.items || []).forEach(function (preset) {
+					groupEl.appendChild(createEchPresetItem(preset));
+				});
+				scrollEl.appendChild(groupEl);
+			});
+			panel.appendChild(scrollEl);
+
+			if (footText) {
+				const footEl = document.createElement('div');
+				footEl.className = 'proxyip-picker-foot';
+				footEl.textContent = footText;
+				panel.appendChild(footEl);
+			}
+		}
+
+		// 按当前值同步面板选中态；isAutoMode 为真时命中「自动获取」条目
+		function syncEchPresetPanelSelection(panelId, value, isAutoMode) {
+			const panel = document.getElementById(panelId);
+			if (!panel) return;
+			const target = isAutoMode ? ECH_SNI_AUTO_VALUE : value;
+			const items = panel.querySelectorAll('.proxyip-picker-item');
+			Array.prototype.forEach.call(items, function (item) {
+				const hit = item.getAttribute('data-value') === target;
+				item.classList.toggle('is-selected', hit);
+				item.setAttribute('aria-selected', hit ? 'true' : 'false');
+			});
+		}
+
+		// 写入 EchConfig DNS 值：文本框、隐藏域、面板选中态收敛到这一处，避免多处改状态造成漂移
+		function setEchDNSFieldValue(value, opts) {
+			const options = opts || {};
+			const inputEl = document.getElementById('echDNSInput');
+			const hiddenValue = document.getElementById('echDNSValue');
+			const next = (value === undefined || value === null) ? '' : String(value).trim();
+
+			if (inputEl && inputEl.value !== next) inputEl.value = next;
+			if (hiddenValue) hiddenValue.value = next;
+			syncEchPresetPanelSelection('echDNSPresetPanel', next, false);
+
+			// 沿用旧「DNS 下拉框 change」行为：国内 DNS + 解析域名为「自动获取」时静默改成 cloudflare-ech.com
+			if (!options.skipAutoAdjust && getEchDNSRegion(next) === 'domestic') {
+				const sniInputEl = document.getElementById('echSNIInput');
+				if (sniInputEl && sniInputEl.value.trim() === '') {
+					setEchSNIFieldValue(ECH_DOMESTIC_DNS_FALLBACK_SNI, { skipMarkModified: true });
+				}
+			}
+
+			if (!options.skipMarkModified) markModified('ech');
+		}
+
+		// 解析域名只接受主机名：用户把整段 URL 粘进来（带协议/账号/端口/路径/查询参数）时
+		// 自动取出域名部分，例如
+		// https://mxdc.dvg.cn/career_skill_guide.php?build=ice-lightning → mxdc.dvg.cn
+		function normalizeEchSNIHost(value) {
+			let text = (value === undefined || value === null) ? '' : String(value).trim();
+			if (!text) return '';
+			// 1. 去掉协议前缀（http:// https:// wss:// quic:// 等任意 scheme://）
+			text = text.replace(/^[a-zA-Z][a-zA-Z0-9+.\\-]*:\\/\\//, '');
+			// 2. 去掉协议相对写法 //host/path
+			if (text.indexOf('//') === 0) text = text.slice(2);
+			// 3. 去掉 user:pass@ 前缀：最后一个 @ 之后才是主机
+			const atIndex = text.lastIndexOf('@');
+			if (atIndex !== -1) text = text.slice(atIndex + 1);
+			// 4. 去掉路径、查询参数与锚点
+			text = text.split(/[\\/?#]/)[0];
+			// 5. 去掉端口；IPv6 字面量只保留方括号内的地址
+			if (text.charAt(0) === '[') {
+				const closeBracket = text.indexOf(']');
+				if (closeBracket !== -1) text = text.slice(0, closeBracket + 1);
+			} else {
+				const colonIndex = text.indexOf(':');
+				if (colonIndex !== -1) text = text.slice(0, colonIndex);
+			}
+			return text.trim();
+		}
+
+		// 写入 EchConfig 解析域名：空值即「自动获取」（隐藏域写 ''，保存时由 saveEch 转成 null）
+		function setEchSNIFieldValue(value, opts) {
+			const options = opts || {};
+			const inputEl = document.getElementById('echSNIInput');
+			const hiddenValue = document.getElementById('echSNIValue');
+			const raw = (value === undefined || value === null || value === ECH_SNI_AUTO_VALUE)
+				? ''
+				: String(value).trim();
+			// normalize 仅在失焦/保存兜底时开启：打字过程中不做裁剪，避免边输边被改
+			const next = (options.normalize && raw) ? normalizeEchSNIHost(raw) : raw;
+
+			if (inputEl) {
+				if (inputEl.value !== next) inputEl.value = next;
+				if (next) {
+					inputEl.placeholder = ECH_SNI_DEFAULT_PLACEHOLDER;
+					inputEl.classList.remove('ech-auto-mode');
+				} else {
+					inputEl.placeholder = ECH_SNI_AUTO_PLACEHOLDER;
+					inputEl.classList.add('ech-auto-mode');
+				}
+			}
+			if (hiddenValue) hiddenValue.value = next;
+			syncEchPresetPanelSelection('echSNIPresetPanel', next, next === '');
+
+			if (!options.skipMarkModified) markModified('ech');
+			return next;
+		}
+
+		// EchConfig DNS服务 文本框输入（可自由输入任意 udp:// / https:// 地址）
+		function onEchDNSInput() {
+			const inputEl = document.getElementById('echDNSInput');
+			if (!inputEl) return;
+			setEchDNSFieldValue(inputEl.value);
+		}
+
+		// EchConfig 解析域名 文本框输入；清空即回到「自动获取」（手动清空不弹提示）
+		function onEchSNIInput() {
+			const inputEl = document.getElementById('echSNIInput');
+			if (!inputEl) return;
+			setEchSNIFieldValue(inputEl.value);
+		}
+
+		// 解析域名失焦/回车时清洗：整段 URL → 纯域名（打字过程中不裁剪，避免边输边被改）
+		function onEchSNIChange() {
+			const inputEl = document.getElementById('echSNIInput');
+			if (!inputEl) return;
+			const before = inputEl.value.trim();
+			const next = setEchSNIFieldValue(inputEl.value, { normalize: true });
+			if (next && next !== before) {
+				showToast('已自动清洗为纯域名：' + next, 'info');
+			}
+		}
+
+		// 点选某个 ECH 预设条目：写入字段 → 关闭面板 → 焦点还给触发按钮 → 短暂琥珀色反馈
+		function selectEchPresetItem(kind, item) {
+			if (!item) return;
+			const isSni = kind === 'sni';
+			const rawValue = item.getAttribute('data-value') || '';
+			const inputEl = document.getElementById(isSni ? 'echSNIInput' : 'echDNSInput');
+			const trigger = document.getElementById(isSni ? 'echSNIPresetTrigger' : 'echDNSPresetTrigger');
+
+			if (isSni) {
+				if (rawValue === ECH_SNI_AUTO_VALUE) {
+					// 沿用旧「解析域名下拉框 change」行为：仅在「从面板点自动获取」时弹提示，
+					// 国内 DNS 与自动解析域名冲突 → 改用 cloudflare-ech.com
+					// （旧实现只改了 select 未同步隐藏域，这里一并写入）
+					const dnsInputEl = document.getElementById('echDNSInput');
+					if (dnsInputEl && getEchDNSRegion(dnsInputEl.value) === 'domestic') {
+						alert(ECH_DOMESTIC_DNS_WARNING);
+						setEchSNIFieldValue(ECH_DOMESTIC_DNS_FALLBACK_SNI);
 					} else {
-						// 匹配成功，隐藏自定义输入框
-						customInput.style.display = 'none';
-						customInput.value = '';
-						hiddenValue.value = savedSNI;
+						setEchSNIFieldValue('');
+					}
+				} else {
+					setEchSNIFieldValue(rawValue);
+				}
+			} else {
+				setEchDNSFieldValue(rawValue);
+			}
+
+			// 选中反馈：输入框文字短暂染上琥珀色（约 900ms）
+			if (inputEl) {
+				inputEl.classList.add('ech-picker-flash');
+				setTimeout(function () {
+					inputEl.classList.remove('ech-picker-flash');
+				}, 900);
+			}
+
+			const closer = ECH_PICKER_CLOSERS[kind];
+			if (typeof closer === 'function') closer();
+			if (trigger) trigger.focus();
+		}
+
+		// 初始化单个 ECH 预设下拉：panel portal 到 body、JS fixed 定位与翻转、滚动跟随、键盘导航、外点关闭
+		function setupEchPresetPicker(config) {
+			const group = document.getElementById(config.groupId);
+			if (!group) return;
+			const box = group.querySelector('.ech-picker-box');
+			const inputEl = document.getElementById(config.inputId);
+			const trigger = document.getElementById(config.triggerId);
+			const panel = document.getElementById(config.panelId);
+			if (!box || !inputEl || !trigger || !panel) return;
+
+			// portal：面板移出模块卡片挂到 body 下，脱离 backdrop-filter 创建的层叠上下文
+			if (panel.parentElement !== document.body) {
+				document.body.appendChild(panel);
+			}
+
+			const items = Array.prototype.slice.call(panel.querySelectorAll('.proxyip-picker-item'));
+			const PANEL_GAP = 6;         // 面板与输入框的垂直间距
+			const MIN_SPACE = 8;         // 翻转判定的安全余量
+			const WIDE_BREAKPOINT = 420; // 输入框宽度 ≥ 此值时面板切换单行排版
+			let rafId = 0;
+			let repositionHandler = null;
+
+			// 依据输入框位置计算面板 fixed 坐标（等宽等位，正下方 6px）；
+			// 下方剩余空间不足且上方更大时翻转到输入框上方。
+			// 面板收起时 visibility:hidden 但布局保留，offsetHeight 仍可测量：
+			// 先定位（含切换 wide 排版后测高）再展开，避免闪烁
+			function positionPanel() {
+				const rect = box.getBoundingClientRect();
+				// 视口钳制：防移动端横向溢出（视口左右各留 8px）
+				const maxW = document.documentElement.clientWidth - 16;
+				let width = Math.min(rect.width, maxW);
+				let left = rect.left;
+				if (left + width > maxW) left = Math.max(8, maxW - width);
+				// 宽面板单行排版开关（先切排版再测高，保证高度测量准确）
+				panel.classList.toggle('proxyip-picker-wide', rect.width >= WIDE_BREAKPOINT);
+				panel.style.left = Math.round(left) + 'px';
+				panel.style.width = Math.round(width) + 'px';
+				const panelH = panel.offsetHeight;
+				const spaceBelow = window.innerHeight - rect.bottom;
+				const spaceAbove = rect.top;
+				// 翻转策略：下方放得下 → 下方；否则上方放得下 → 上方；
+				// 两侧都不足（窄屏挤压）→ 选空间更大的一侧，再由下方钳制兜底
+				const flip = (spaceBelow >= panelH + MIN_SPACE)
+					? false
+					: (spaceAbove >= panelH + MIN_SPACE || spaceAbove > spaceBelow);
+				panel.classList.toggle('proxyip-picker-panel-flip', flip);
+				let top = flip ? rect.top - PANEL_GAP - panelH : rect.bottom + PANEL_GAP;
+				// 视口兜底钳制：任何情况下不越过视口上下缘（各留 8px 边距）
+				const maxTop = window.innerHeight - 8 - panelH;
+				top = Math.min(Math.max(top, 8), Math.max(8, maxTop));
+				panel.style.top = Math.round(top) + 'px';
+			}
+
+			// 打开期间实时跟随：捕获各层滚动 + 窗口缩放，rAF 节流重定位；关闭时解绑
+			function startFollow() {
+				if (repositionHandler) return;
+				repositionHandler = function () {
+					if (rafId) return;
+					rafId = requestAnimationFrame(function () {
+						rafId = 0;
+						positionPanel();
+					});
+				};
+				document.addEventListener('scroll', repositionHandler, true);
+				window.addEventListener('resize', repositionHandler);
+			}
+
+			function stopFollow() {
+				if (repositionHandler) {
+					document.removeEventListener('scroll', repositionHandler, true);
+					window.removeEventListener('resize', repositionHandler);
+					repositionHandler = null;
+				}
+				if (rafId) {
+					cancelAnimationFrame(rafId);
+					rafId = 0;
+				}
+			}
+
+			// 关闭面板并复位容器/面板的显隐 class 与触发按钮 aria 状态
+			function closePicker() {
+				box.classList.remove('proxyip-picker-open');
+				panel.classList.remove('proxyip-picker-panel-open');
+				trigger.setAttribute('aria-expanded', 'false');
+				stopFollow();
+			}
+
+			// 打开面板：先关掉另一个 ECH 面板（PROXYIP 面板由 document 外点关闭，此处不动它的逻辑）
+			function openPicker() {
+				Object.keys(ECH_PICKER_CLOSERS).forEach(function (key) {
+					if (key !== config.kind) ECH_PICKER_CLOSERS[key]();
+				});
+				const current = inputEl.value.trim();
+				syncEchPresetPanelSelection(config.panelId, current, config.kind === 'sni' && current === '');
+				// 先定位（面板尚不可见）再展开，最后挂跟随监听
+				positionPanel();
+				box.classList.add('proxyip-picker-open');
+				panel.classList.add('proxyip-picker-panel-open');
+				trigger.setAttribute('aria-expanded', 'true');
+				startFollow();
+			}
+
+			// 触发按钮点击开合（面板已 portal 到 body，外点关闭走包含性判断，无需 stopPropagation）
+			trigger.addEventListener('click', function () {
+				if (panel.classList.contains('proxyip-picker-panel-open')) {
+					closePicker();
+				} else {
+					openPicker();
+				}
+			});
+
+			// 面板条目点击走统一选中流程
+			panel.addEventListener('click', function (e) {
+				const item = e.target.closest('.proxyip-picker-item');
+				if (item) selectEchPresetItem(config.kind, item);
+			});
+
+			// 键盘导航：↑/↓ 在条目间移动焦点，Esc 关闭并还焦点，Tab 关闭。
+			// Enter/Space 由原生 button click 行为触发选中，无需额外处理。
+			function pickerKeydown(e) {
+				if (!panel.classList.contains('proxyip-picker-panel-open')) return;
+				if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+					e.preventDefault();
+					if (!items.length) return;
+					const index = items.indexOf(document.activeElement);
+					let next;
+					if (index === -1) {
+						next = items[0];
+					} else if (e.key === 'ArrowDown') {
+						next = items[(index + 1) % items.length];
+					} else {
+						next = items[(index - 1 + items.length) % items.length];
+					}
+					if (next) next.focus();
+				} else if (e.key === 'Escape') {
+					e.preventDefault();
+					closePicker();
+					trigger.focus(); // 焦点还给触发按钮
+				} else if (e.key === 'Tab') {
+					closePicker();
+				}
+			}
+			box.addEventListener('keydown', pickerKeydown);
+			panel.addEventListener('keydown', pickerKeydown);
+
+			// 点击面板与输入框容器之外的空白处：关闭面板（包含性判断）
+			document.addEventListener('click', function (e) {
+				if (!panel.classList.contains('proxyip-picker-panel-open')) return;
+				if (panel.contains(e.target) || box.contains(e.target)) return;
+				closePicker();
+			});
+
+			// Esc 全局兜底：焦点不在面板/容器内（如停留在页面其他位置）时也能关闭
+			document.addEventListener('keydown', function (e) {
+				if (e.key !== 'Escape') return;
+				if (!panel.classList.contains('proxyip-picker-panel-open')) return;
+				if (panel.contains(document.activeElement) || box.contains(document.activeElement)) return;
+				closePicker();
+			});
+
+			// 注册关闭函数：供「同一时刻只开一个面板」与选中流程复用
+			ECH_PICKER_CLOSERS[config.kind] = closePicker;
+		}
+
+		// 初始化 ECH 的两个预设下拉（DOMContentLoaded 时调用一次）
+		function initEchPresetPickers() {
+			renderEchPresetPanel(document.getElementById('echDNSPresetPanel'), ECH_DNS_PRESET_GROUPS, ECH_DNS_PANEL_FOOT);
+			renderEchPresetPanel(document.getElementById('echSNIPresetPanel'), ECH_SNI_PRESET_GROUPS, ECH_SNI_PANEL_FOOT);
+
+			setupEchPresetPicker({
+				kind: 'dns',
+				groupId: 'echDNSGroup',
+				inputId: 'echDNSInput',
+				triggerId: 'echDNSPresetTrigger',
+				panelId: 'echDNSPresetPanel'
+			});
+			setupEchPresetPicker({
+				kind: 'sni',
+				groupId: 'echSNIGroup',
+				inputId: 'echSNIInput',
+				triggerId: 'echSNIPresetTrigger',
+				panelId: 'echSNIPresetPanel'
+			});
+
+			// 初始为「自动获取」态（文本框空 + 灰色占位说明），配置加载后由 populate 覆盖
+			setEchSNIFieldValue('', { skipMarkModified: true });
+		}
+
+		// 「启用自动获取」勾选时，文本框不显示 auto，改为显示说明文案（提交时仍为 auto）
+		const PROXYIP_DEFAULT_PLACEHOLDER = 'ProxyIP.CMLiussss.net';
+		const PROXYIP_AUTO_PLACEHOLDER = '当前正在使用官方PROXYIP，但香港地区会分配新加坡的第三方PROXYIP。';
+
+		// 按「启用自动获取」的勾选状态同步文本框的占位提示
+		function applyProxyIPAutoDisplay() {
+			const inputEl = document.getElementById('proxyIP');
+			const autoProxyEl = document.getElementById('autoProxy');
+			if (!inputEl) return;
+
+			const isAuto = !!(autoProxyEl && autoProxyEl.checked);
+			if (isAuto) {
+				// 勾选状态不显示 auto 字样：清空值，用说明文案当占位
+				inputEl.value = '';
+				inputEl.placeholder = PROXYIP_AUTO_PLACEHOLDER;
+			} else {
+				inputEl.placeholder = PROXYIP_DEFAULT_PLACEHOLDER;
+			}
+			inputEl.classList.toggle('proxyip-auto-mode', isAuto);
+		}
+
+		// ========== PROXYIP 预设下拉（自绘面板，替代原生 select） ==========
+		// 初始化：把面板 portal 到 body 下（根治模块卡片 backdrop-filter 层叠上下文遮挡），
+		// 绑定触发按钮开合、JS fixed 定位与滚动跟随、面板条目选中、外点关闭与键盘导航
+		function initProxyIPPresetPicker() {
+			const box = document.querySelector('.proxyip-input-box');
+			if (!box) return;
+			const trigger = box.querySelector('.proxyip-picker-trigger');
+			const panel = document.getElementById('proxyIPPresetPanel');
+			const inputEl = document.getElementById('proxyIP');
+			if (!trigger || !panel || !inputEl) return;
+
+			// portal：面板移出模块卡片挂到 body 下，脱离 backdrop-filter 创建的层叠上下文
+			if (panel.parentElement !== document.body) {
+				document.body.appendChild(panel);
+			}
+
+			const items = Array.from(panel.querySelectorAll('.proxyip-picker-item'));
+			const PANEL_GAP = 6;         // 面板与输入框的垂直间距
+			const MIN_SPACE = 8;         // 翻转判定的安全余量
+			const WIDE_BREAKPOINT = 420; // 输入框宽度 ≥ 此值时面板切换单行排版
+			let rafId = 0;
+			let repositionHandler = null;
+
+			// 依据输入框位置计算面板 fixed 坐标（等宽等位，正下方 6px）；
+			// 下方剩余空间不足且上方更大时翻转到输入框上方。
+			// 面板收起时 visibility:hidden 但布局保留，offsetHeight 仍可测量：
+			// 先定位（含切换 wide 排版后测高）再展开，避免闪烁
+			function positionPanel() {
+				const rect = box.getBoundingClientRect();
+				// 视口钳制：防移动端横向溢出（视口左右各留 8px）
+				const maxW = document.documentElement.clientWidth - 16;
+				let width = Math.min(rect.width, maxW);
+				let left = rect.left;
+				if (left + width > maxW) left = Math.max(8, maxW - width);
+				// 宽面板单行排版开关（先切排版再测高，保证高度测量准确）
+				panel.classList.toggle('proxyip-picker-wide', rect.width >= WIDE_BREAKPOINT);
+				panel.style.left = Math.round(left) + 'px';
+				panel.style.width = Math.round(width) + 'px';
+				const panelH = panel.offsetHeight;
+				const spaceBelow = window.innerHeight - rect.bottom;
+				const spaceAbove = rect.top;
+				// 翻转策略：下方放得下 → 下方；否则上方放得下 → 上方；
+				// 两侧都不足（窄屏挤压）→ 选空间更大的一侧，再由下方钳制兜底
+				const flip = (spaceBelow >= panelH + MIN_SPACE)
+					? false
+					: (spaceAbove >= panelH + MIN_SPACE || spaceAbove > spaceBelow);
+				panel.classList.toggle('proxyip-picker-panel-flip', flip);
+				let top = flip ? rect.top - PANEL_GAP - panelH : rect.bottom + PANEL_GAP;
+				// 视口兜底钳制：任何情况下不越过视口上下缘（各留 8px 边距）
+				const maxTop = window.innerHeight - 8 - panelH;
+				top = Math.min(Math.max(top, 8), Math.max(8, maxTop));
+				panel.style.top = Math.round(top) + 'px';
+			}
+
+			// 打开期间实时跟随：捕获各层滚动 + 窗口缩放，rAF 节流重定位；关闭时解绑
+			function startFollow() {
+				if (repositionHandler) return;
+				repositionHandler = function () {
+					if (rafId) return;
+					rafId = requestAnimationFrame(function () {
+						rafId = 0;
+						positionPanel();
+					});
+				};
+				document.addEventListener('scroll', repositionHandler, true);
+				window.addEventListener('resize', repositionHandler);
+			}
+
+			function stopFollow() {
+				if (repositionHandler) {
+					document.removeEventListener('scroll', repositionHandler, true);
+					window.removeEventListener('resize', repositionHandler);
+					repositionHandler = null;
+				}
+				if (rafId) {
+					cancelAnimationFrame(rafId);
+					rafId = 0;
+				}
+			}
+
+			// 关闭面板并复位容器/面板的显隐 class 与触发按钮 aria 状态
+			function closePicker() {
+				box.classList.remove('proxyip-picker-open');
+				panel.classList.remove('proxyip-picker-panel-open');
+				trigger.setAttribute('aria-expanded', 'false');
+				stopFollow();
+			}
+
+			// 打开面板：同步选中态（输入框 value 由加载/保存逻辑控制，此处只读不改写）
+			function openPicker() {
+				// 同一时间只保留一个打开的 PROXYIP 下拉
+				document.querySelectorAll('.proxyip-input-box.proxyip-picker-open').forEach(function (other) {
+					if (other !== box) {
+						other.classList.remove('proxyip-picker-open');
+						const otherTrigger = other.querySelector('.proxyip-picker-trigger');
+						if (otherTrigger) otherTrigger.setAttribute('aria-expanded', 'false');
+					}
+				});
+				// 按 data-domain 匹配输入框当前值；无匹配（含初始为空）时保持「自动全球」推荐态
+				const current = inputEl.value.trim().toLowerCase();
+				let matched = false;
+				items.forEach(function (item) {
+					const hit = item.getAttribute('data-domain').toLowerCase() === current;
+					item.classList.toggle('is-selected', hit);
+					item.setAttribute('aria-selected', hit ? 'true' : 'false');
+					if (hit) matched = true;
+				});
+				if (!matched) {
+					const first = items[0];
+					if (first) {
+						first.classList.add('is-selected');
+						first.setAttribute('aria-selected', 'true');
 					}
 				}
-			} else {
-				// 没有保存值，默认选择"自定义"
-				select.value = 'custom';
-				customInput.style.display = 'block';
-			}
-		}
-
-		// ECH DNS select 变化处理
-		function onEchDNSSelectChange() {
-			const select = document.getElementById('echDNSSelect');
-			const customInput = document.getElementById('echDNSCustomInput');
-			const hiddenValue = document.getElementById('echDNSValue');
-
-			if (select.value === 'custom') {
-				customInput.style.display = 'block';
-				hiddenValue.value = customInput.value;
-			} else {
-				customInput.style.display = 'none';
-				customInput.value = '';
-				hiddenValue.value = select.value;
+				// 先定位（面板尚不可见）再展开，最后挂跟随监听
+				positionPanel();
+				box.classList.add('proxyip-picker-open');
+				panel.classList.add('proxyip-picker-panel-open');
+				trigger.setAttribute('aria-expanded', 'true');
+				startFollow();
 			}
 
-			// 检查是否选择了国内DNS，若是则自动调整ECH解析域名
-			const selectedOption = select.options[select.selectedIndex];
-			const region = selectedOption.dataset.region;
+			// 触发按钮点击开合（面板已 portal 到 body，外点关闭走包含性判断，无需 stopPropagation）
+			trigger.addEventListener('click', function () {
+				if (panel.classList.contains('proxyip-picker-panel-open')) {
+					closePicker();
+				} else {
+					openPicker();
+				}
+			});
 
-			if (region === 'domestic') {
-				const echSNISelect = document.getElementById('echSNISelect');
-				// 如果当前选择是 __AUTO__，自动改为 cloudflare-ech.com
-				if (echSNISelect.value === '__AUTO__') {
-					echSNISelect.value = 'cloudflare-ech.com';
-					onEchSNISelectChange();
+			// 面板条目点击走统一选中流程
+			panel.addEventListener('click', function (e) {
+				const item = e.target.closest('.proxyip-picker-item');
+				if (item) {
+					selectProxyIPPreset(item);
+				}
+			});
+
+			// 键盘导航：↑/↓ 在条目间移动焦点，Esc/Tab 关闭
+			// Enter/Space 由原生 button click 行为触发选中，无需额外处理。
+			// 面板已 portal 到 body，监听须同时挂在输入框容器与面板上（原依赖事件冒泡到 box）
+			function pickerKeydown(e) {
+				if (!panel.classList.contains('proxyip-picker-panel-open')) return;
+				if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+					e.preventDefault();
+					const index = items.indexOf(document.activeElement);
+					let next;
+					if (index === -1) {
+						next = items[0];
+					} else if (e.key === 'ArrowDown') {
+						next = items[(index + 1) % items.length];
+					} else {
+						next = items[(index - 1 + items.length) % items.length];
+					}
+					if (next) next.focus();
+				} else if (e.key === 'Escape') {
+					e.preventDefault();
+					closePicker();
+					trigger.focus(); // 焦点还给触发按钮
+				} else if (e.key === 'Tab') {
+					closePicker();
 				}
 			}
+			box.addEventListener('keydown', pickerKeydown);
+			panel.addEventListener('keydown', pickerKeydown);
 
-			markModified('ech');
+			// 点击面板与输入框容器之外的空白处：关闭面板（包含性判断，替代原面板内 stopPropagation 方案）
+			document.addEventListener('click', function (e) {
+				if (!panel.classList.contains('proxyip-picker-panel-open')) return;
+				if (panel.contains(e.target) || box.contains(e.target)) return;
+				closePicker();
+			});
+
+			// Esc 全局兜底：焦点不在面板/容器内（如停留在页面其他位置）时也能关闭；
+			// 面板内与容器内的 Esc 已由上方 pickerKeydown 处理并归还焦点
+			document.addEventListener('keydown', function (e) {
+				if (e.key !== 'Escape') return;
+				if (!panel.classList.contains('proxyip-picker-panel-open')) return;
+				if (panel.contains(document.activeElement) || box.contains(document.activeElement)) return;
+				closePicker();
+			});
+
+			// 供全局函数 selectProxyIPPreset 复用关闭逻辑（含跟随监听解绑）
+			panel.__proxyipClose = closePicker;
 		}
 
-		// ECH DNS 自定义输入框变化处理
-		function onEchDNSCustomInput() {
-			const customInput = document.getElementById('echDNSCustomInput');
-			const hiddenValue = document.getElementById('echDNSValue');
-			hiddenValue.value = customInput.value;
-			markModified('ech');
-		}
+		// 选中某个 PROXYIP 预设条目：更新选中态、回填输入框并复用 change 流程
+		function selectProxyIPPreset(item) {
+			const panel = item.closest('.proxyip-picker-panel');
+			const inputEl = document.getElementById('proxyIP');
+			if (!item || !panel || !inputEl) return;
+			// 面板已 portal 到 body，item.closest('.proxyip-input-box') 不再可达，
+			// 改由触发按钮 id 反查所在容器
+			const trigger = document.getElementById('proxyIPPresetTrigger');
+			const box = trigger ? trigger.closest('.proxyip-input-box') : null;
 
-		// ECH SNI select 变化处理
-		function onEchSNISelectChange() {
-			const select = document.getElementById('echSNISelect');
-			const customInput = document.getElementById('echSNICustomInput');
-			const hiddenValue = document.getElementById('echSNIValue');
+			// 更新面板内选中态（对勾 + aria-selected）
+			panel.querySelectorAll('.proxyip-picker-item').forEach(function (i) {
+				i.classList.remove('is-selected');
+				i.setAttribute('aria-selected', 'false');
+			});
+			item.classList.add('is-selected');
+			item.setAttribute('aria-selected', 'true');
 
-			if (select.value === '__AUTO__') {
-				customInput.style.display = 'none';
-				customInput.value = '';
-				hiddenValue.value = null;
+			// 回填输入框并复用输入框现有 change 流程：
+			// 规范化地址（processProxyIP）、退出自动获取、markModified('proxy')
+			const domain = item.getAttribute('data-domain') || '';
+			if (domain) {
+				inputEl.value = domain;
+				inputEl.dispatchEvent(new Event('change', { bubbles: true }));
 
-				// 检查当前DNS服务是否为国内DNS
-				const echDNSSelect = document.getElementById('echDNSSelect');
-				const selectedDNSOption = echDNSSelect.options[echDNSSelect.selectedIndex];
-				const dnsRegion = selectedDNSOption.dataset.region;
-
-				if (dnsRegion === 'domestic') {
-					alert('⚠️ ECH 配置提示\\n\\n默认使用节点HOST伪装域名 配合 国内 DNS 可能导致 ECH 解析失败。\\n\\n解决方案（任选其一）：\\n① 将 ECH 解析域名改为 cloudflare-ech.com（推荐）\\n② 将 ECH DNS 切换为国际服务（如 NextDNS）');
-					select.value = 'cloudflare-ech.com';
-				}
-			} else if (select.value === 'custom') {
-				customInput.style.display = 'block';
-				hiddenValue.value = customInput.value;
-			} else {
-				customInput.style.display = 'none';
-				customInput.value = '';
-				hiddenValue.value = select.value;
+				// 选中反馈：输入框文字短暂染上琥珀色（约 900ms）
+				inputEl.classList.add('proxyip-picker-flash');
+				setTimeout(function () {
+					inputEl.classList.remove('proxyip-picker-flash');
+				}, 900);
 			}
-			markModified('ech');
-		}
 
-		// ECH SNI 自定义输入框变化处理
-		function onEchSNICustomInput() {
-			const customInput = document.getElementById('echSNICustomInput');
-			const hiddenValue = document.getElementById('echSNIValue');
-			hiddenValue.value = customInput.value;
-			markModified('ech');
+			// 关闭面板（复用初始化闭包的关闭逻辑，含跟随监听解绑）并把焦点还给触发按钮
+			if (typeof panel.__proxyipClose === 'function') {
+				panel.__proxyipClose();
+			} else if (box) {
+				box.classList.remove('proxyip-picker-open');
+			}
+			if (trigger) trigger.focus();
 		}
 
 		// 处理PROXYIP地址
 		function processProxyIP() {
-			const input = document.getElementById('proxyIP').value.trim();
+			const inputEl = document.getElementById('proxyIP');
+			const input = inputEl.value.trim();
 
 			if (input && input !== 'auto') {
 				const cleanAddress = extractProxyIPAddress(input);
-				document.getElementById('proxyIP').value = cleanAddress;
+				inputEl.value = cleanAddress;
+
+				// 手动填写或点选预设即退出「启用自动获取」，否则保存时会被 auto 覆盖
+				const autoProxyEl = document.getElementById('autoProxy');
+				if (autoProxyEl && autoProxyEl.checked) {
+					autoProxyEl.checked = false;
+				}
+
+				// 退出自动模式后恢复正常占位提示
+				inputEl.placeholder = PROXYIP_DEFAULT_PLACEHOLDER;
+				inputEl.classList.remove('proxyip-auto-mode');
 			}
 
 			markModified('proxy');
@@ -23595,17 +33261,13 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				if (isProxyIPMode) {
 					document.getElementById('proxyIP').value = currentConfig.反代?.PROXYIP || '';
 					document.getElementById('autoProxy').checked = (currentConfig.反代?.PROXYIP === 'auto');
-					document.getElementById('proxyIP').disabled = (currentConfig.反代?.PROXYIP === 'auto');
 				} else {
 					populateProxyProtocolFromConfig(mode);
 				}
 			}
 
-			// 更新 "获取更多PROXYIP" 按钮的显示状态
-			const getMoreBtn = document.getElementById('getMoreProxyIPBtn');
-			if (getMoreBtn) {
-				getMoreBtn.style.display = isProxyIPMode ? 'inline-block' : 'none';
-			}
+			// 「启用自动获取」勾选时文本框显示说明文案而非 auto
+			applyProxyIPAutoDisplay();
 
 			// 更新 "路径模板配置" 按钮的显示状态
 			const pathTemplateConfigBtn = document.getElementById('pathTemplateConfigBtn');
@@ -23620,8 +33282,8 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		}
 
 		function toggleAutoProxy() {
-			const autoProxy = document.getElementById('autoProxy').checked;
-			document.getElementById('proxyIP').disabled = autoProxy;
+			// PROXYIP 输入框始终可编辑，勾选/取消「启用自动获取」不再禁用文本框
+			applyProxyIPAutoDisplay();
 			markModified('proxy');
 		}
 
@@ -23830,6 +33492,794 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			document.querySelectorAll('[id^="cancel"]').forEach(btn => btn.disabled = true);
 		}
 
+		// ==================== TG WEB 代理（Telegram Desktop 实验特性） ====================
+		// secret = "dd" + UUID（去掉所有横杠）；server = 当前访问域名的 hostname（不含端口）
+		function buildTGWebProxySecret(uuid) {
+			const compact = String(uuid ?? '').replace(/-/g, '').trim();
+			if (!compact) return '';
+			return \`\${TG_WEB_PROXY_SECRET_PREFIX}\${compact}\`;
+		}
+
+		function getTGWebProxyParams() {
+			const server = String(window.location.hostname || '').trim();
+			const uuidInput = document.getElementById('nodeUUID');
+			const uuid = currentConfig?.UUID || (uuidInput ? uuidInput.value : '');
+			const secret = buildTGWebProxySecret(uuid);
+			if (!server || !secret) return null;
+
+			const query = \`server=\${encodeURIComponent(server)}&secret=\${encodeURIComponent(secret)}\`;
+			return {
+				server,
+				secret,
+				shareUrl: \`https://t.me/webproxy?\${query}\`,
+				importUrl: \`tg://webproxy?\${query}\`
+			};
+		}
+
+		// 面板里的 TG WEB 代理入口已迁移到页脚 Telegram 图标彩蛋（长按 1s 触发），
+		// 这个函数保留下来配合版本号刷新，DOM 已不存在，开头的自守卫会直接 return。
+		function updateTGWebProxyField() {
+			const group = document.getElementById('tgWebProxyGroup');
+			const input = document.getElementById('tgWebProxyLink');
+			if (!group || !input) return;
+
+			const params = getTGWebProxyParams();
+			if (!tgWebProxyFeatureEnabled || !params) {
+				group.classList.add('tg-web-proxy-hidden');
+				input.value = '';
+				return;
+			}
+
+			input.value = params.shareUrl;
+			group.classList.remove('tg-web-proxy-hidden');
+		}
+
+		// 唤起本地 Telegram（tg://webproxy 需客户端支持，通常由 Telegram Desktop dev 版提供）
+		function importTGWebProxy() {
+			const params = getTGWebProxyParams();
+			if (!params) {
+				showToast('缺少 UUID，无法生成 TG WEB 代理链接', 'error');
+				return;
+			}
+
+			const anchor = document.createElement('a');
+			anchor.href = params.importUrl;
+			anchor.rel = 'noopener';
+			anchor.style.display = 'none';
+			document.body.appendChild(anchor);
+			try {
+				anchor.click();
+				showToast('正在唤起 Telegram…', 'info');
+			} catch (error) {
+				console.warn('[TG Web Proxy] 唤起失败，回退到 location 跳转:', error);
+				window.location.href = params.importUrl;
+			} finally {
+				anchor.remove();
+			}
+		}
+
+		// ===== 页脚 Telegram 图标彩蛋 =====
+		// 入口从「📋 获取节点链接」面板迁移至此，版本号不达标的站点长按完全无反应。
+		//
+		// 【时间轴】下面 8 个参数单位都是毫秒，除 HOLD 外全是「相对上一个节点」的延迟，
+		// 改一个会连带后面整体平移，调的时候对着这张表算：
+		//   开始抖动  = HOLD
+		//   振幅加大  = HOLD + HOT_DELAY
+		//   喷第一枚  = HOLD + FOUNTAIN_DELAY + FIRST_EMOJI
+		//   爆开      = 上一行 + FOUNTAIN_MS
+		//   弹窗出现  = 上一行 + PANEL_DELAY
+		// 当前值代入：1000 → 1750 → 2620 → 4120 → 4370ms
+
+		// 长按多久才算触发，唯一从「手指按下」起算的绝对值。
+		// 太短手指滑动时容易误触，太长用户以为没反应就松手了；这段是刻意零反馈的。
+		// 建议 600–1600。
+		const TG_EGG_HOLD_MS = 618;
+
+		// 抖动开始后多久把振幅从 ±1.5px 提到 ±2.5px（即切到 tg-egg-hot 的时刻）。
+		// 只影响「抖得更猛」的时点，与喷泉无关。建议取 HOLD 的 30%–60%。
+		const TG_EGG_HOT_DELAY_MS = 750;
+
+		// 抖动开始后多久进入喷泉阶段（此时图标仍在抖，只是叠了一层光晕）。
+		// 必须 ≥ HOT_DELAY_MS，否则还没加幅就直接开喷。想缩短总时长优先压这个。
+		const TG_EGG_FOUNTAIN_DELAY_MS = 1382;
+
+		// 进入喷泉阶段后隔多久喷出第一枚 emoji，越大越像「先蓄一口再喷」。
+		// 它会计入爆开时间，建议 0–200。
+		const TG_EGG_FOUNTAIN_FIRST_EMOJI_MS = 120;
+
+		// 喷泉持续多久，时间一到立刻爆开。想拉长「喷」的观感就加这个。
+		// 建议 800–3000，太长会变成只有喷没有炸。
+		const TG_EGG_FOUNTAIN_MS = 618;
+
+		// 喷泉的发射间隔，越小喷得越密；从 START 线性过渡到 END。
+		// START 是刚开喷时的间隔、END 是快结束时，所以 START > END 才是「越喷越急」。
+		// 当前约等于每秒 12 枚 → 18 枚；手机端再往下压会明显掉帧。
+		const TG_EGG_EMOJI_INTERVAL_START_MS = 83;
+		const TG_EGG_EMOJI_INTERVAL_END_MS = 56;
+
+		// 爆开后多久弹出面板。0 = 爆炸与弹窗同时发生（容易糊在一起），
+		// 250 约 15 帧，刚好看清冲击环炸开再接面板。建议 0–600。
+		const TG_EGG_PANEL_DELAY_MS = 250;
+		const TG_EGG_BURST_EMOJI_COUNT = 18;
+		const TG_EGG_BURST_PARTICLE_COUNT = 16;
+		const TG_EGG_MOVE_CANCEL_PX = 8;
+		const TG_EGG_EMOJI_POOL = ['✈️', '✈️', '✈️', '✨', '✨', '⚡️', '📨', '💌', '🌐'];
+		// 品牌橙 + 品牌蓝，禁止彩虹色
+		const TG_EGG_PARTICLE_HUES = [28, 24, 42, 200, 196];
+		// 粒子作用域类：挂到 body 上把本次彩蛋的粒子压到低于弹窗遮罩的层级，
+		// 不改 .uuid-* 原规则，避免影响 UUID 火箭彩蛋
+		const TG_EGG_FX_LAYER_CLASS = 'tg-egg-fx-layer';
+		// 喷泉粒子的宿主层：挂进 .card-container 且排在社交图标之前，
+		// 靠「同一档内 DOM 在后的画在上面」让图标盖住粒子（详见 CSS 里的说明）
+		const TG_EGG_FOUNTAIN_LAYER_CLASS = 'tg-egg-fountain-layer';
+		const TG_EGG_FX_LAYER_LINGER_MS = 1800;
+		const TG_EGG_CLOSE_GUARD_MS = 450;
+
+		let tgEggState = 'idle';
+		let tgEggPointerId = null;
+		let tgEggStartX = 0;
+		let tgEggStartY = 0;
+		let tgEggSuppressClick = false;
+		let tgEggTimers = [];
+		let tgEggFountainTimer = 0;
+		// 喷泉粒子宿主层，一次彩蛋只建一个，teardown 时连同余留粒子一起摘掉
+		let tgEggFountainLayer = null;
+		let tgEggInitialized = false;
+		// 面板弹出时刻：触摸端 touchend 会补一个 click，落点此时已被遮罩覆盖，
+		// 不挡这 450ms 的话刚弹出的面板会被自己的关闭判定关掉
+		let tgEggPanelOpenedAt = 0;
+		// 只有「面板打开之后在遮罩上重新按下过」才算用户真的点了遮罩。
+		// 触摸端的兼容 click 不会补 pointerdown，所以长按后隔多久松手都不会误关
+		let tgEggOverlayTapArmed = false;
+
+		function tgEggGetLinkEl() {
+			return document.getElementById('tgEasterEggLink');
+		}
+
+		function tgEggSchedule(fn, delay) {
+			const id = window.setTimeout(() => {
+				tgEggTimers = tgEggTimers.filter((timerId) => timerId !== id);
+				fn();
+			}, delay);
+			tgEggTimers.push(id);
+			return id;
+		}
+
+		function tgEggClearTimers() {
+			tgEggTimers.forEach((id) => window.clearTimeout(id));
+			tgEggTimers = [];
+			if (tgEggFountainTimer) {
+				window.clearTimeout(tgEggFountainTimer);
+				tgEggFountainTimer = 0;
+			}
+		}
+
+		function tgEggResetVisuals() {
+			const link = tgEggGetLinkEl();
+			if (link) {
+				link.classList.remove('tg-egg-holding', 'tg-egg-shaking', 'tg-egg-hot', 'tg-egg-glowing');
+			}
+		}
+
+		function tgEggTeardown() {
+			tgEggClearTimers();
+			tgEggResetVisuals();
+			if (document.body) document.body.classList.remove(TG_EGG_FX_LAYER_CLASS);
+			tgEggDropFountainLayer();
+			tgEggState = 'idle';
+			tgEggPointerId = null;
+		}
+
+		function tgEggVibrate(pattern) {
+			try {
+				if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+					navigator.vibrate(pattern);
+				}
+			} catch (error) {
+				// iOS Safari 等环境不支持振动，忽略即可
+				console.warn('[TG Easter Egg] 振动不可用:', error);
+			}
+		}
+
+		function tgEggPrefersReducedMotion() {
+			try {
+				return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+			} catch (error) {
+				return false;
+			}
+		}
+
+		function tgEggIsLowPerformance() {
+			return document.documentElement.classList.contains('low-performance-mode');
+		}
+
+		function tgEggGetOrigin() {
+			const link = tgEggGetLinkEl();
+			if (link) {
+				const rect = link.getBoundingClientRect();
+				if (rect.width > 0 && rect.height > 0) {
+					return {
+						x: rect.left + rect.width / 2,
+						y: rect.top + rect.height / 2
+					};
+				}
+			}
+			return {
+				x: window.innerWidth / 2,
+				y: window.innerHeight * 0.8
+			};
+		}
+
+		// 喷泉粒子的宿主层：挂进 .card-container，且 DOM 排在社交图标之前。
+		// 建不出来（页面结构被改过）就返回 null，调用方退回 body + 视口坐标，
+		// 表现与改动前一致 —— 只是粒子又盖在图标之上了。
+		function tgEggGetFountainLayer() {
+			if (tgEggFountainLayer && tgEggFountainLayer.isConnected) return tgEggFountainLayer;
+
+			const link = tgEggGetLinkEl();
+			const host = link ? link.closest('.card-container') : null;
+			if (!host) return null;
+
+			const layer = document.createElement('div');
+			layer.className = TG_EGG_FOUNTAIN_LAYER_CLASS;
+			layer.setAttribute('aria-hidden', 'true');
+			// 关键：必须插在社交图标那一段之前。粒子和图标同处 z-index:0 这一档，
+			// 同档内 DOM 在后的先绘制，插到图标后面就又跑回图标上面了
+			const socialLinks = host.querySelector('.social-links');
+			if (socialLinks && socialLinks.parentElement === host) {
+				host.insertBefore(layer, socialLinks);
+			} else {
+				host.insertBefore(layer, host.firstChild);
+			}
+			tgEggFountainLayer = layer;
+			return layer;
+		}
+
+		function tgEggDropFountainLayer() {
+			if (!tgEggFountainLayer) return;
+			tgEggFountainLayer.remove();
+			tgEggFountainLayer = null;
+		}
+
+		function tgEggSpawnFountainEmoji() {
+			const origin = tgEggGetOrigin();
+			// 有宿主层就换算成卡片局部坐标（层与卡片同尺寸同原点），
+			// 拿不到就退回改动前的 body + 视口坐标
+			const layer = tgEggGetFountainLayer();
+			let baseX = origin.x;
+			let baseY = origin.y;
+			if (layer) {
+				const box = layer.getBoundingClientRect();
+				baseX = origin.x - box.left;
+				baseY = origin.y - box.top;
+			}
+
+			const node = document.createElement('span');
+			node.className = 'uuid-gift-fx';
+			node.textContent = TG_EGG_EMOJI_POOL[Math.floor(Math.random() * TG_EGG_EMOJI_POOL.length)];
+			node.style.left = (baseX + (Math.random() * 18 - 9)).toFixed(1) + 'px';
+			node.style.top = (baseY + (Math.random() * 8 - 4)).toFixed(1) + 'px';
+			// 原生 .uuid-gift-fx 是 24px，对 44px 的图标来说太大，这里压到 12~20px
+			node.style.fontSize = (12 + Math.random() * 8).toFixed(1) + 'px';
+			node.style.setProperty('--gift-x-drift', (Math.random() * 90 - 45).toFixed(1) + 'px');
+			node.style.setProperty('--gift-y-lift', (140 + Math.random() * 40).toFixed(1) + 'px');
+			node.style.setProperty('--gift-rotate', (Math.random() * 70 - 35).toFixed(1) + 'deg');
+			node.style.setProperty('--gift-duration', (640 + Math.random() * 240).toFixed(0) + 'ms');
+			(layer || document.body).appendChild(node);
+			window.setTimeout(() => node.remove(), 1300);
+		}
+
+		function tgEggSpawnBurst() {
+			if (tgEggPrefersReducedMotion()) return;
+			const origin = tgEggGetOrigin();
+			const lowPerformance = tgEggIsLowPerformance();
+
+			// 全屏闪白在低性能模式下直接跳过
+			if (!lowPerformance) {
+				const flash = document.createElement('div');
+				flash.className = 'uuid-firework-flash';
+				flash.style.left = origin.x.toFixed(1) + 'px';
+				flash.style.top = origin.y.toFixed(1) + 'px';
+				document.body.appendChild(flash);
+				window.setTimeout(() => flash.remove(), 700);
+			}
+
+			// 双冲击环：第二环延后 120ms 出，做出「双响」的层次
+			[0, 120].forEach((delay) => {
+				window.setTimeout(() => {
+					const ring = document.createElement('div');
+					ring.className = 'uuid-firework-ring';
+					ring.style.left = origin.x.toFixed(1) + 'px';
+					ring.style.top = origin.y.toFixed(1) + 'px';
+					document.body.appendChild(ring);
+					window.setTimeout(() => ring.remove(), 1000);
+				}, delay);
+			});
+
+			const emojiCount = lowPerformance ? Math.round(TG_EGG_BURST_EMOJI_COUNT / 2) : TG_EGG_BURST_EMOJI_COUNT;
+			for (let i = 0; i < emojiCount; i++) {
+				const angle = (Math.PI * 2 * i) / emojiCount + (Math.random() * 0.16 - 0.08);
+				const distance = 40 + Math.random() * 56;
+				const node = document.createElement('span');
+				node.className = 'tg-egg-burst-emoji';
+				node.textContent = TG_EGG_EMOJI_POOL[Math.floor(Math.random() * TG_EGG_EMOJI_POOL.length)];
+				node.style.left = origin.x.toFixed(1) + 'px';
+				node.style.top = origin.y.toFixed(1) + 'px';
+				node.style.fontSize = (16 + Math.random() * 12).toFixed(1) + 'px';
+				node.style.setProperty('--dx', (Math.cos(angle) * distance).toFixed(1) + 'px');
+				node.style.setProperty('--dy', (Math.sin(angle) * distance).toFixed(1) + 'px');
+				node.style.setProperty('--rot', (Math.random() * 60 - 30).toFixed(1) + 'deg');
+				node.style.setProperty('--tg-egg-duration', (780 + Math.random() * 400).toFixed(0) + 'ms');
+				document.body.appendChild(node);
+				window.setTimeout(() => node.remove(), 1400);
+			}
+
+			const particleCount = lowPerformance ? Math.round(TG_EGG_BURST_PARTICLE_COUNT / 2) : TG_EGG_BURST_PARTICLE_COUNT;
+			const burst = document.createElement('div');
+			burst.className = 'uuid-firework-burst';
+			burst.style.left = origin.x.toFixed(1) + 'px';
+			burst.style.top = origin.y.toFixed(1) + 'px';
+			for (let i = 0; i < particleCount; i++) {
+				const angle = (Math.PI * 2 * i) / particleCount + (Math.random() * 0.2 - 0.1);
+				const distance = 40 + Math.random() * 56;
+				const particle = document.createElement('span');
+				particle.className = 'uuid-firework-particle';
+				particle.style.setProperty('--dx', (Math.cos(angle) * distance).toFixed(1) + 'px');
+				particle.style.setProperty('--dy', (Math.sin(angle) * distance).toFixed(1) + 'px');
+				particle.style.setProperty('--hue', String(TG_EGG_PARTICLE_HUES[i % TG_EGG_PARTICLE_HUES.length]));
+				particle.style.setProperty('--particle-duration', (780 + Math.random() * 400).toFixed(0) + 'ms');
+				burst.appendChild(particle);
+			}
+			document.body.appendChild(burst);
+			window.setTimeout(() => burst.remove(), 1500);
+		}
+
+		function tgEggStartFountain() {
+			if (tgEggState !== 'fountain') return;
+			const startedAt = Date.now();
+			tgEggSchedule(tgEggEnterBurst, TG_EGG_FOUNTAIN_MS);
+
+			const tick = () => {
+				if (tgEggState !== 'fountain') return;
+				tgEggSpawnFountainEmoji();
+				const ratio = Math.min(1, (Date.now() - startedAt) / TG_EGG_FOUNTAIN_MS);
+				// 12 枚/秒 → 18 枚/秒，越喷越急
+				const interval = TG_EGG_EMOJI_INTERVAL_START_MS
+					+ (TG_EGG_EMOJI_INTERVAL_END_MS - TG_EGG_EMOJI_INTERVAL_START_MS) * ratio;
+				tgEggFountainTimer = window.setTimeout(tick, interval);
+			};
+			tick();
+		}
+
+		function tgEggEnterHot() {
+			if (tgEggState !== 'shaking') return;
+			const link = tgEggGetLinkEl();
+			if (link) link.classList.add('tg-egg-hot');
+		}
+
+		function tgEggEnterFountain() {
+			if (tgEggState !== 'shaking') return;
+			tgEggState = 'fountain';
+			const link = tgEggGetLinkEl();
+			if (link) {
+				// 抖动全程不停：这里只叠加光晕，不能移除 shaking/hot，
+				// 否则喷泉一开始图标就定住了
+				link.classList.add('tg-egg-glowing');
+			}
+			tgEggSchedule(tgEggStartFountain, TG_EGG_FOUNTAIN_FIRST_EMOJI_MS);
+		}
+
+		function tgEggEnterShaking() {
+			if (tgEggState !== 'holding') return;
+			tgEggState = 'shaking';
+			// 过了 1000ms 就算「已触发」，这次点击要吞掉，否则会跳转 t.me
+			tgEggSuppressClick = true;
+
+			const link = tgEggGetLinkEl();
+			if (link) {
+				link.classList.remove('tg-egg-holding');
+				link.classList.add('tg-egg-shaking');
+			}
+			tgEggVibrate(12);
+
+			if (tgEggPrefersReducedMotion()) {
+				// 用户显式要求减少动效：长按判定通过后直接开面板
+				tgEggSchedule(tgEggOpenPanel, 200);
+				return;
+			}
+			tgEggSchedule(tgEggEnterHot, TG_EGG_HOT_DELAY_MS);
+			tgEggSchedule(tgEggEnterFountain, TG_EGG_FOUNTAIN_DELAY_MS);
+		}
+
+		function tgEggEnterBurst() {
+			if (tgEggState !== 'fountain') return;
+			if (tgEggFountainTimer) {
+				window.clearTimeout(tgEggFountainTimer);
+				tgEggFountainTimer = 0;
+			}
+			tgEggState = 'burst';
+			// 爆开阶段不再给图标加缩放动画（.tg-egg-burst）：那会和抖动抢 transform，
+			// 让图标在爆炸那一下定住。抖动保持到面板弹出为止。
+			tgEggVibrate([20, 40, 20]);
+			tgEggSpawnBurst();
+			tgEggSchedule(tgEggOpenPanel, TG_EGG_PANEL_DELAY_MS);
+		}
+
+		function tgEggShowQRFallback(host, message) {
+			host.classList.add('is-fallback');
+			const tip = document.createElement('p');
+			tip.className = 'tg-proxy-qrfallback';
+			tip.textContent = message;
+			host.appendChild(tip);
+		}
+
+		function tgEggRenderQR(text) {
+			const host = document.getElementById('tgEasterEggQr');
+			if (!host) return;
+			host.innerHTML = '';
+			host.classList.remove('is-fallback');
+
+			// QRCode 是异步加载的，缺席时只降级，绝不抛错打断弹窗
+			if (typeof QRCode === 'undefined') {
+				tgEggShowQRFallback(host, '二维码组件未加载，请复制下方链接导入');
+				return;
+			}
+
+			try {
+				const correctLevel = (QRCode.CorrectLevel && typeof QRCode.CorrectLevel.M !== 'undefined')
+					? QRCode.CorrectLevel.M
+					: 0;
+				new QRCode(host, {
+					text: text,
+					width: 148,
+					height: 148,
+					colorDark: '#0f172a',
+					colorLight: '#ffffff',
+					correctLevel: correctLevel
+				});
+			} catch (error) {
+				console.warn('[TG Easter Egg] 二维码生成失败:', error);
+				host.innerHTML = '';
+				tgEggShowQRFallback(host, '二维码生成失败，请复制下方链接导入');
+			}
+		}
+
+		function tgEggFillPanel(params) {
+			const serverEl = document.getElementById('tgEasterEggServer');
+			const secretEl = document.getElementById('tgEasterEggSecret');
+			const importInput = document.getElementById('tgEasterEggImportInput');
+			const shareInput = document.getElementById('tgEasterEggShareInput');
+			if (serverEl) serverEl.textContent = params.server;
+			if (secretEl) secretEl.textContent = params.secret;
+			if (importInput) importInput.value = params.importUrl;
+			if (shareInput) shareInput.value = params.shareUrl;
+			tgEggRenderQR(params.importUrl);
+		}
+
+		function tgEggOpenPanel() {
+			if (tgEggState === 'idle') return;
+			tgEggTeardown();
+
+			const params = getTGWebProxyParams();
+			if (!params) {
+				showToast('缺少 UUID，无法生成 TG WEB 代理链接', 'error');
+				return;
+			}
+			tgEggFillPanel(params);
+
+			const overlay = document.getElementById('tgEasterEggModal');
+			if (!overlay) return;
+			overlay.classList.add('show');
+			tgEggPanelOpenedAt = Date.now();
+			tgEggOverlayTapArmed = false;
+			// 上面 teardown 已经把作用域类摘掉了，这里重新挂回来：让面板初开那一瞬仍在飞的余留粒子
+			// 继续压在弹窗之下（否则会突然跳到 9e9 层级盖住面板），1.8s 后它们消散再移除；
+			// 若这期间又起了新一轮长按，就跳过移除，交给那次自己的 teardown 处理
+			document.body.classList.add(TG_EGG_FX_LAYER_CLASS);
+			tgEggSchedule(() => {
+				if (tgEggState !== 'idle') return;
+				document.body.classList.remove(TG_EGG_FX_LAYER_CLASS);
+			}, TG_EGG_FX_LAYER_LINGER_MS);
+			const closeBtn = overlay.querySelector('.tg-proxy-close');
+			if (closeBtn && typeof closeBtn.focus === 'function') {
+				try {
+					closeBtn.focus({ preventScroll: true });
+				} catch (error) {
+					closeBtn.focus();
+				}
+			}
+		}
+
+		function tgEggCopyTextFallback(text) {
+			let textarea = null;
+			try {
+				textarea = document.createElement('textarea');
+				textarea.value = text;
+				textarea.setAttribute('readonly', 'readonly');
+				textarea.style.position = 'fixed';
+				textarea.style.left = '-9999px';
+				textarea.style.top = '0';
+				document.body.appendChild(textarea);
+				textarea.select();
+				textarea.setSelectionRange(0, text.length);
+				return !!document.execCommand('copy');
+			} catch (error) {
+				return false;
+			} finally {
+				if (textarea) textarea.remove();
+			}
+		}
+
+		function tgEggCopyText(text) {
+			if (!text) return Promise.resolve(false);
+			try {
+				if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext) {
+					return navigator.clipboard.writeText(text).then(() => true).catch(() => tgEggCopyTextFallback(text));
+				}
+			} catch (error) {
+				return Promise.resolve(tgEggCopyTextFallback(text));
+			}
+			return Promise.resolve(tgEggCopyTextFallback(text));
+		}
+
+		function tgEggMarkRowCopied(row) {
+			row.classList.add('is-copied');
+			if (row.__tgEggCopyTimer) window.clearTimeout(row.__tgEggCopyTimer);
+			row.__tgEggCopyTimer = window.setTimeout(() => {
+				row.classList.remove('is-copied');
+				row.__tgEggCopyTimer = 0;
+			}, 1400);
+		}
+
+		// 彩蛋弹窗内不复用全局 toast，避免「弹窗里再弹一个弹窗」的视觉重复
+		function tgEasterEggCopyRow(row) {
+			if (!row) return;
+			const input = row.querySelector('input');
+			if (!input) return;
+			const text = String(input.value || '');
+			if (!text) return;
+
+			tgEggCopyText(text).then((ok) => {
+				if (!ok) {
+					try {
+						input.select();
+					} catch (error) {
+						// 只读输入框在个别浏览器不可选中，忽略
+					}
+					showToast('复制失败，请手动复制', 'error');
+					return;
+				}
+				tgEggMarkRowCopied(row);
+			});
+		}
+
+		function tgEasterEggCopyRowKey(event, row) {
+			if (!event) return;
+			if (event.key !== 'Enter' && event.key !== ' ') return;
+			event.preventDefault();
+			tgEasterEggCopyRow(row);
+		}
+
+		function tgEasterEggClose(event) {
+			// 触摸端的兼容 click 落在 touchend 坐标，此时那里已被遮罩覆盖，
+			// 会把刚弹出的面板立刻关掉，所以弹窗后 450ms 内忽略「点遮罩」这一路；
+			// × 按钮与 Escape 传入的 event 为空或不是遮罩，不受影响
+			if (event && event.target && event.target.id === 'tgEasterEggModal') {
+				if (Date.now() - tgEggPanelOpenedAt < TG_EGG_CLOSE_GUARD_MS) return;
+				// 手指按太久（面板出现 450ms 之后才松手）时上面那条时间窗就失效了，
+				// 所以再加一道：必须有「打开面板之后新按下遮罩」才算点击遮罩
+				if (!tgEggOverlayTapArmed) return;
+				tgEggOverlayTapArmed = false;
+			}
+			if (event && event.target && event.target.id !== 'tgEasterEggModal') return;
+			const overlay = document.getElementById('tgEasterEggModal');
+			if (!overlay) return;
+
+			overlay.classList.remove('show');
+			overlay.querySelectorAll('.tg-proxy-field.is-copied').forEach((row) => {
+				row.classList.remove('is-copied');
+				if (row.__tgEggCopyTimer) {
+					window.clearTimeout(row.__tgEggCopyTimer);
+					row.__tgEggCopyTimer = 0;
+				}
+			});
+
+			// 焦点回到触发它的 Telegram 图标，键盘操作不丢位置
+			const link = tgEggGetLinkEl();
+			if (link && typeof link.focus === 'function') {
+				try {
+					link.focus({ preventScroll: true });
+				} catch (error) {
+					link.focus();
+				}
+			}
+		}
+
+		function tgEggOnDocumentKeydown(event) {
+			if (!event || event.key !== 'Escape') return;
+			const overlay = document.getElementById('tgEasterEggModal');
+			if (!overlay || !overlay.classList.contains('show')) return;
+			tgEasterEggClose();
+		}
+
+		function tgEggOnPointerDown(event) {
+			// 门禁：版本号未就绪或低于 TG_WEB_PROXY_MIN_VERSION 时彻底无反应
+			if (!tgWebProxyFeatureEnabled) return;
+			if (tgEggState !== 'idle') return;
+			if (event && typeof event.button === 'number' && event.button !== 0) return;
+			if (event && event.isPrimary === false) return;
+
+			const link = tgEggGetLinkEl();
+			if (!link) return;
+
+			// 上一次长按可能没有产生 click（例如手指滑出了图标），这里顺手清掉残留标志
+			tgEggSuppressClick = false;
+			tgEggState = 'holding';
+			tgEggPointerId = event && typeof event.pointerId === 'number' ? event.pointerId : null;
+			tgEggStartX = event && typeof event.clientX === 'number' ? event.clientX : 0;
+			tgEggStartY = event && typeof event.clientY === 'number' ? event.clientY : 0;
+
+			// 本次彩蛋的所有粒子都挂在这一层作用域下，层级压到弹窗遮罩之下
+			document.body.classList.add(TG_EGG_FX_LAYER_CLASS);
+			link.classList.add('tg-egg-holding');
+			tgEggSchedule(tgEggEnterShaking, TG_EGG_HOLD_MS);
+		}
+
+		function tgEggOnPointerMove(event) {
+			if (tgEggState !== 'holding' || !event) return;
+			const dx = event.clientX - tgEggStartX;
+			const dy = event.clientY - tgEggStartY;
+			if (Math.sqrt(dx * dx + dy * dy) > TG_EGG_MOVE_CANCEL_PX) tgEggTeardown();
+		}
+
+		function tgEggOnPointerUp() {
+			// 1000ms 前松手视为放弃；1000ms 之后松手不打断，让它跑完
+			if (tgEggState !== 'holding') return;
+			tgEggTeardown();
+		}
+
+		function tgEggOnPointerCancel() {
+			if (tgEggState === 'idle') return;
+			// 蓄力阶段（还没开始抖）的 pointercancel 基本都是浏览器/系统接管了手势：
+			// iOS 长按链接的画面预览、Android 的系统菜单、手势导航等。这时手指并没有离开屏幕，
+			// 直接 teardown 会让彩蛋在手机上永远触发不了。真被手指拖走的情况，
+			// tgEggOnPointerMove 的 8px 阈值已经先一步处理掉了，这里放行即可。
+			if (tgEggState === 'holding') return;
+			tgEggTeardown();
+		}
+
+		function tgEggOnContextMenu(event) {
+			// 移动端长按 500ms 会弹系统菜单，蓄力期间必须拦掉；idle 时不动它
+			if (tgEggState === 'idle') return;
+			if (event && typeof event.preventDefault === 'function') event.preventDefault();
+		}
+
+		function tgEggOnLinkClick(event) {
+			if (!tgEggSuppressClick) return;
+			tgEggSuppressClick = false;
+			if (event && typeof event.preventDefault === 'function') {
+				event.preventDefault();
+				event.stopPropagation();
+			}
+		}
+
+		// 长按那次松手时 click 目标可能不在链接上（拖出图标、被遮罩接管……），
+		// link 自己的 click 处理器就跑不到，标志位会一直挂着，把下一次键盘 Enter 也吞掉。
+		// 这里在 document 捕获阶段兜底复位；不能用定时器自动清零——1s 置位、4s 才松手，
+		// 任何短定时器都会让那次本该被吞掉的 click 漏过去跳转。
+		function tgEggOnDocumentClick(event) {
+			if (!tgEggSuppressClick) return;
+			const link = tgEggGetLinkEl();
+			if (link && (event.target === link || link.contains(event.target))) return;
+			tgEggSuppressClick = false;
+		}
+
+		function initTGEasterEgg() {
+			if (tgEggInitialized) return;
+			const link = tgEggGetLinkEl();
+			if (!link) return;
+			tgEggInitialized = true;
+
+			link.addEventListener('pointerdown', tgEggOnPointerDown);
+			// 捕获阶段先拦，确保没有被其它监听器抢先跳转
+			link.addEventListener('click', tgEggOnLinkClick, true);
+			link.addEventListener('contextmenu', tgEggOnContextMenu);
+			window.addEventListener('pointermove', tgEggOnPointerMove);
+			window.addEventListener('pointerup', tgEggOnPointerUp);
+			window.addEventListener('pointercancel', tgEggOnPointerCancel);
+			document.addEventListener('keydown', tgEggOnDocumentKeydown);
+			document.addEventListener('click', tgEggOnDocumentClick, true);
+
+			// 遮罩上的「新手指按下」才给这次点击关窗的资格（见 tgEasterEggClose）
+			const overlay = document.getElementById('tgEasterEggModal');
+			if (overlay) {
+				overlay.addEventListener('pointerdown', () => {
+					tgEggOverlayTapArmed = true;
+				});
+			}
+		}
+
+		if (document.readyState === 'loading') {
+			document.addEventListener('DOMContentLoaded', initTGEasterEgg);
+		} else {
+			initTGEasterEgg();
+		}
+
+		// 页脚的 GitHub / Telegram 是 <a>，移动端长按会被浏览器当成「链接手势」，
+		// 弹出「打开链接 / 复制链接」的系统菜单（主题切换、返回顶部是 <button>，所以没有）。
+		// 这里只拦触摸与触控笔：桌面右键菜单保持原样，"复制链接地址"还能用。
+		function initSocialLinkLongPressGuard() {
+			const links = document.querySelectorAll('.social-links a.social-link');
+			links.forEach((link) => {
+				let lastPointerType = '';
+				link.addEventListener('pointerdown', (event) => {
+					lastPointerType = (event && event.pointerType) ? event.pointerType : '';
+				}, { passive: true });
+				link.addEventListener('contextmenu', (event) => {
+					if (lastPointerType === 'touch' || lastPointerType === 'pen') {
+						event.preventDefault();
+					}
+				});
+			});
+		}
+
+		if (document.readyState === 'loading') {
+			document.addEventListener('DOMContentLoaded', initSocialLinkLongPressGuard);
+		} else {
+			initSocialLinkLongPressGuard();
+		}
+
+		// 方案 D：首访引导脉冲 —— 首次访问时给实际可见的 .inline-hint-btn 加脉冲动画（波纹扩散 3 次），
+		// 用户点击任意一处帮助按钮后写入 localStorage 标记，之后每次访问都静默不再脉冲。
+		const HINT_BTN_PULSE_SEEN_KEY = 'hintBtnPulseSeen';
+
+		function markHintBtnPulseSeen() {
+			try {
+				localStorage.setItem(HINT_BTN_PULSE_SEEN_KEY, 'true');
+			} catch (e) {
+				// 隐私模式 / 存储被禁用时静默失败，不影响按钮本身功能
+			}
+		}
+
+		function hasHintBtnPulseBeenSeen() {
+			try {
+				return localStorage.getItem(HINT_BTN_PULSE_SEEN_KEY) === 'true';
+			} catch (e) {
+				// 读不到存储就视为已看过，避免隐私模式下每次访问都脉冲
+				return true;
+			}
+		}
+
+		function initHintBtnPulse() {
+			const hintBtns = document.querySelectorAll('.inline-hint-btn');
+			hintBtns.forEach((btn) => {
+				// 补充 click 监听写标记并移除脉冲（不动按钮已有的 onclick 属性）
+				btn.addEventListener('click', () => {
+					markHintBtnPulseSeen();
+					btn.classList.remove('pulse');
+				});
+			});
+
+			// 已看过 → 永久静默，什么都不做
+			if (hasHintBtnPulseBeenSeen()) return;
+
+			hintBtns.forEach((btn) => {
+				// 只给当时实际可见的按钮加脉冲（hidden-section 内不可见的跳过）
+				if (btn.offsetParent === null) return;
+				btn.classList.add('pulse');
+				const clearPulse = () => btn.classList.remove('pulse');
+				btn.addEventListener('animationend', clearPulse, { once: true });
+				// 兜底：动画事件万一不触发也能按时清掉 pulse 类，不留残留
+				setTimeout(clearPulse, 1600 * 3 + 200);
+			});
+		}
+
+		if (document.readyState === 'loading') {
+			document.addEventListener('DOMContentLoaded', initHintBtnPulse);
+		} else {
+			initHintBtnPulse();
+		}
+
 		function copySubscription(elementId) {
 			const element = document.getElementById(elementId);
 			navigator.clipboard.writeText(element.value).then(() => {
@@ -23854,6 +34304,117 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			}
 		}
 
+		// 二维码弹窗：elementId → 可读类型名 + 导出文件名
+		// （与页面上 5 个「📱二维码」按钮一一对应）
+		const QRCODE_META = {
+			LinkURL: { label: '节点链接', sub: '单节点 · 导入任意客户端', file: 'node-link' },
+			subLink: { label: '自适应订阅', sub: '按客户端自动下发格式', file: 'auto-sub' },
+			base64Link: { label: 'Base64 订阅', sub: '通用格式 · 手动粘贴导入', file: 'base64-sub' },
+			clashLink: { label: 'Clash 订阅', sub: 'Clash / Mihomo 系客户端', file: 'clash-sub' },
+			singboxLink: { label: 'SingBox 订阅', sub: 'Sing-box 客户端专用', file: 'singbox-sub' }
+		};
+		let qrcodeSourceId = '';
+
+		function getQRCodeModal() {
+			return document.querySelector('#qrcodeModal .qr-modal');
+		}
+
+		// 复原成「有码」形态：每次打开都先复位，避免上一次的错误态残留
+		function resetQRCodeModal() {
+			getQRCodeModal().classList.remove('is-error');
+			document.querySelector('#qrcodeModal .qr-stage').classList.remove('is-empty');
+			document.querySelector('#qrcodeModal .qr-card').hidden = false;
+			document.getElementById('qrcodeError').hidden = true;
+			document.getElementById('qrcodeSaveBtn').disabled = false;
+		}
+
+		// 内容超出二维码容量：复用同一个容器与按钮位，只把图标砖转琥珀
+		function renderQRCodeError(length) {
+			getQRCodeModal().classList.add('is-error');
+			document.querySelector('#qrcodeModal .qr-stage').classList.add('is-empty');
+			document.querySelector('#qrcodeModal .qr-card').hidden = true;
+			document.getElementById('qrcodeError').hidden = false;
+			// 没有码可存，主按钮禁用——点了没反应比灰掉更让人困惑
+			document.getElementById('qrcodeSaveBtn').disabled = true;
+			document.getElementById('qrcodeTitle').textContent = '无法生成二维码';
+			document.getElementById('qrcodeSubtitle').textContent = '内容超出二维码容量上限';
+			document.getElementById('qrcodeErrorTitle').textContent =
+				'链接长度 ' + length.toLocaleString('zh-CN') + ' 字符';
+			document.getElementById('qrcodeErrorDesc').innerHTML =
+				'已超过二维码最大容量。关闭弹窗后，用输入框旁的<strong>「复制订阅」</strong>手动导入。';
+			document.getElementById('qrcodeHint').textContent = '这不是故障，是内容本身的物理限制';
+			// chips 保留（类型 / 长度 / 超限），避免错误态比正常态矮一截造成高度跳动
+			const levelChip = document.getElementById('qrcodeChipLevel');
+			levelChip.textContent = '超出容量';
+			levelChip.classList.remove('is-mute');
+			levelChip.classList.add('is-warn');
+		}
+
+		// 保存二维码：把弹窗里的码导出成 PNG。
+		// 输入框旁边已经有「复制订阅」，弹窗这里的价值是把图存下来发给别人，
+		// 所以只做下载，不再重复一遍复制。
+		function saveQRCode() {
+			const wrap = document.getElementById('qrcodeContainer');
+			const canvas = wrap.querySelector('canvas');
+			const img = wrap.querySelector('img');
+
+			// canvas 才是库真实绘制的那一份（被内联 display:none 藏起来，但像素还在）；
+			// img 只是它的 data URL 副本，放第二顺位兜底。
+			let source = null;
+			let sw = 0;
+			let sh = 0;
+			if (canvas && canvas.width) {
+				source = canvas;
+				sw = canvas.width;
+				sh = canvas.height;
+			} else if (img && img.complete && img.naturalWidth) {
+				source = img;
+				sw = img.naturalWidth;
+				sh = img.naturalHeight;
+			}
+
+			if (!source || !sw || !sh) {
+				showToast('二维码还没生成好，请稍后再试', 'error');
+				return;
+			}
+
+			const meta = QRCODE_META[qrcodeSourceId] || {};
+
+			try {
+				// 2 倍重绘：分享出去在聊天窗里放大也不糊。
+				// 关掉插值让模块保持硬边，插值放大后边缘发灰反而更难扫。
+				const scale = 2;
+				const out = document.createElement('canvas');
+				out.width = sw * scale;
+				out.height = sh * scale;
+				const ctx = out.getContext('2d');
+				ctx.fillStyle = '#ffffff';
+				ctx.fillRect(0, 0, out.width, out.height);
+				ctx.imageSmoothingEnabled = false;
+				ctx.drawImage(source, 0, 0, out.width, out.height);
+
+				// 用同步的 toDataURL：600×600 的 PNG 只有几十 KB，
+				// 比 toBlob 少一层异步回调，点击后立刻就有结果。
+				const dataUrl = out.toDataURL('image/png');
+				const filename = 'edgetunnel-' + (meta.file || 'qrcode') + '.png';
+
+				const link = document.createElement('a');
+				link.href = dataUrl;
+				link.download = filename;
+				document.body.appendChild(link);
+				link.click();
+				// 立刻移除会让部分浏览器取不到 blob，留一帧再清
+				setTimeout(function () {
+					if (link.parentNode) link.parentNode.removeChild(link);
+				}, 200);
+
+				showToast('二维码已保存', 'success');
+			} catch (error) {
+				console.error('保存二维码失败:', error);
+				showToast('导出失败，请长按二维码图片保存', 'error');
+			}
+		}
+
 		function showQRCode(elementId) {
 			// QRCode 变成异步到达：用户点得快、或全部镜像都失败时它可能缺席。
 			// 不挡一下，下面 QRCode.CorrectLevel 会抛 ReferenceError 把整个弹窗流程打断。
@@ -23861,18 +34422,45 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				showToast('二维码组件加载失败，请检查网络后刷新重试', 'error');
 				return;
 			}
-			const text = document.getElementById(elementId).value;
-			const container = document.getElementById('qrcodeContainer');
-			container.innerHTML = '';
+
+			const source = document.getElementById(elementId);
+			if (!source) return;
+
+			const text = source.value || '';
+			const meta = QRCODE_META[elementId] || { label: '订阅链接', sub: '扫码导入到客户端' };
+			qrcodeSourceId = elementId;
+
+			resetQRCodeModal();
+			document.getElementById('qrcodeTitle').textContent = '扫码导入';
+			document.getElementById('qrcodeSubtitle').textContent = meta.sub;
+			document.getElementById('qrcodeChipType').textContent = meta.label;
+			document.getElementById('qrcodeChipLen').textContent =
+				text.length.toLocaleString('zh-CN') + ' 字符';
 
 			// 如果文本过长，使用较低的纠错等级来支持更长的内容
 			let correctLevel = QRCode.CorrectLevel.H;
+			let levelLabel = '纠错 高';
 			if (text.length > 1500) {
 				correctLevel = QRCode.CorrectLevel.M;
+				levelLabel = '纠错 中';
 			}
 			if (text.length > 2500) {
 				correctLevel = QRCode.CorrectLevel.L;
+				levelLabel = '纠错 低 · 请靠近扫描';
 			}
+
+			const levelChip = document.getElementById('qrcodeChipLevel');
+			levelChip.textContent = levelLabel;
+			// 降级时切琥珀告警，与「静默降纠错」的老行为区分开
+			levelChip.classList.toggle('is-mute', text.length <= 1500);
+			levelChip.classList.toggle('is-warn', text.length > 1500);
+
+			document.getElementById('qrcodeHint').textContent = text.length > 1500
+				? '内容较长，扫描时请保持手机稳定、镜头贴近'
+				: '用手机相机，或在客户端内「扫一扫」导入';
+
+			const container = document.getElementById('qrcodeContainer');
+			container.innerHTML = '';
 
 			try {
 				new QRCode(container, {
@@ -23883,13 +34471,14 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 					colorLight: '#fff',
 					correctLevel: correctLevel
 				});
-				document.getElementById('qrcodeModal').classList.add('show');
 			} catch (error) {
-				// 如果文本过长，显示错误提示
+				// 超出物理容量：降到错误态，但弹窗照常打开，
+				// 让用户知道原因、并明确指向输入框旁的「复制订阅」（老实现只弹 toast、窗口根本不出现）
 				console.error('二维码生成失败:', error);
-				showToast('链接过长，无法生成二维码。联系项目作者修复问题。', 'error');
-				container.innerHTML = '<div style="padding:20px;text-align:center;color:#f44336;">二维码生成失败：内容过长</div>';
+				renderQRCodeError(text.length);
 			}
+
+			document.getElementById('qrcodeModal').classList.add('show');
 		}
 
 		function closeQRCode(event) {
@@ -24014,6 +34603,343 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			updateALPNGroupVisibility();
 		}
 
+		// ===== 连接复用（XHTTP xmux 参数）相关处理 =====
+		// 取 currentConfig['连接复用']，不存在或非对象时返回 null
+		function getXmuxConfig() {
+			if (!currentConfig || typeof currentConfig !== 'object') return null;
+			const xmuxConfig = currentConfig['连接复用'];
+			if (!xmuxConfig || typeof xmuxConfig !== 'object' || Array.isArray(xmuxConfig)) return null;
+			return xmuxConfig;
+		}
+
+		// 解析单个参数：支持整数或「min-max」范围写法，返回 { ok, value, message }
+		// value 为 number 或 "min-max" 字符串，直接对应后端 xmux 字段类型
+		function parseXmuxFieldValue(rawValue, key) {
+			const meta = XMUX_FIELD_META[key];
+			if (!meta) return { ok: true, value: 0 };
+			const text = String(rawValue === null || rawValue === undefined ? '' : rawValue).trim();
+			if (!text) return { ok: true, value: 0 };
+
+			if (/^[+-]?\\d+$/.test(text)) {
+				let parsed = parseInt(text, 10);
+				if (!Number.isFinite(parsed)) return { ok: true, value: 0 };
+				if (!meta.allowNegative && parsed < 0) return { ok: false, message: '不能填负数' };
+				if (parsed > XMUX_INT_MAX) parsed = XMUX_INT_MAX;
+				if (parsed < XMUX_INT_MIN) parsed = XMUX_INT_MIN;
+				return { ok: true, value: parsed };
+			}
+
+			if (!meta.allowRange) return { ok: false, message: '只支持整数，不支持范围' };
+
+			const rangeMatch = text.match(/^(\\d+)\\s*-\\s*(\\d+)$/);
+			if (!rangeMatch) return { ok: false, message: '请填整数或范围，如 16-32' };
+			let rangeMin = Math.min(parseInt(rangeMatch[1], 10), XMUX_INT_MAX);
+			let rangeMax = Math.min(parseInt(rangeMatch[2], 10), XMUX_INT_MAX);
+			if (!Number.isFinite(rangeMin) || !Number.isFinite(rangeMax)) {
+				return { ok: false, message: '请填整数或范围，如 16-32' };
+			}
+			if (rangeMax < rangeMin) return { ok: false, message: '范围结束值需不小于起始值' };
+			if (rangeMin === rangeMax) return { ok: true, value: rangeMin };
+			return { ok: true, value: \`\${rangeMin}-\${rangeMax}\` };
+		}
+
+		// 该值是否算「已设置」：数字 > 0，或范围的上限 > 0
+		function isXmuxValueSet(value) {
+			if (typeof value === 'number') return value > 0;
+			if (typeof value === 'string') {
+				const parts = value.split('-');
+				const rangeMax = parseInt(parts[parts.length - 1], 10);
+				return Number.isFinite(rangeMax) && rangeMax > 0;
+			}
+			return false;
+		}
+
+		// 字段级错误提示：传空字符串即清除
+		function setXmuxFieldError(key, message) {
+			const meta = XMUX_FIELD_META[key];
+			if (!meta) return;
+			const field = document.getElementById(meta.fieldId);
+			const input = document.getElementById(meta.inputId);
+			const errorEl = document.getElementById(meta.errorId);
+			if (message) {
+				if (field) field.classList.add('is-invalid');
+				if (input) input.setAttribute('aria-invalid', 'true');
+				if (errorEl) errorEl.textContent = message;
+				return;
+			}
+			if (field) field.classList.remove('is-invalid');
+			if (input) input.removeAttribute('aria-invalid');
+			if (errorEl) errorEl.textContent = '';
+		}
+
+		// 显隐判定：版本达标 + 连接复用字段存在 + 传输协议为 xhttp + 传输协议组本身可见
+		function isXmuxRowVisible() {
+			if (!xmuxFeatureEnabled) return false;
+			const transportGroup = document.getElementById('transportGroup');
+			const transportSelect = document.getElementById('transport');
+			if (!transportGroup || !transportSelect) return false;
+			if (transportGroup.style.display === 'none') return false;
+			if (!getXmuxConfig()) return false;
+			return transportSelect.value === 'xhttp';
+		}
+
+		// 只负责刷新「连接复用」这一行的显隐
+		function syncXmuxRowVisibility() {
+			const xmuxRow = document.getElementById('xmuxRow');
+			if (!xmuxRow) return;
+			// 可见时清掉内联 display，交回 .module .form-group 的网格布局（勾选框才能与上方输入框左沿对齐）
+			if (isXmuxRowVisible()) {
+				xmuxRow.style.removeProperty('display');
+			} else {
+				xmuxRow.style.setProperty('display', 'none', 'important');
+			}
+		}
+
+		// 同步「启用」勾选状态 + 刷新显隐（renderUI / cancelEdit / 版本号到位后共用）
+		function syncXmuxFromConfig() {
+			const xmuxEnabledCheckbox = document.getElementById('xmuxEnabled');
+			const xmuxConfig = getXmuxConfig();
+			if (xmuxEnabledCheckbox) {
+				xmuxEnabledCheckbox.checked = !!(xmuxConfig && xmuxConfig['启用']);
+			}
+			syncXmuxRowVisibility();
+		}
+
+		// 勾选「启用」：只写 currentConfig 并标记 config 模块已修改，不直接提交
+		function handleXmuxEnabledChange(event) {
+			const checkbox = (event && event.target) ? event.target : document.getElementById('xmuxEnabled');
+			const xmuxConfig = getXmuxConfig();
+			if (!checkbox || !xmuxConfig) return;
+			xmuxConfig['启用'] = !!checkbox.checked;
+			markModified('config');
+		}
+
+		function getXmuxFieldElement(key) {
+			const meta = XMUX_FIELD_META[key];
+			if (!meta) return null;
+			return document.getElementById(meta.fieldId);
+		}
+
+		function clearXmuxConflictHighlight(fieldElement) {
+			if (!fieldElement) return;
+			fieldElement.classList.remove('is-conflict');
+		}
+
+		// 被归零的字段闪一下，提示用户该值被自动改动
+		function flashXmuxConflictHighlight(fieldElement) {
+			if (!fieldElement) return;
+			fieldElement.classList.remove('is-conflict');
+			// 强制回流，保证连续触发时动画能重新播放
+			void fieldElement.offsetWidth;
+			fieldElement.classList.add('is-conflict');
+			setTimeout(() => {
+				fieldElement.classList.remove('is-conflict');
+			}, 900);
+		}
+
+		// 用 currentConfig 里的当前值重新填充弹窗表单（打开时与关闭时都走这里）
+		function fillXmuxFormFromConfig() {
+			const xmuxConfig = getXmuxConfig();
+			const xmuxValues = (xmuxConfig && xmuxConfig.xmux && typeof xmuxConfig.xmux === 'object') ? xmuxConfig.xmux : {};
+			XMUX_FIELD_KEYS.forEach((key) => {
+				const meta = XMUX_FIELD_META[key];
+				clearXmuxConflictHighlight(getXmuxFieldElement(key));
+				const input = document.getElementById(meta.inputId);
+				if (!input) return;
+				setXmuxFieldError(key, '');
+				const rawValue = xmuxValues[key];
+				input.value = (rawValue === null || rawValue === undefined || rawValue === '') ? '0' : String(rawValue);
+			});
+		}
+
+		function openXmuxModal() {
+			const modal = document.getElementById('xmuxModal');
+			if (!modal) return;
+			if (!getXmuxConfig()) {
+				showToast('😢 当前后端版本不支持连接复用设置', 'error');
+				return;
+			}
+			fillXmuxFormFromConfig();
+			modal.classList.add('show');
+		}
+
+		// 关闭入口（×、遮罩、取消）：不写任何字段、不发请求，只把表单还原成 currentConfig 的当前值
+		function closeXmuxModal(event) {
+			if (event && event.target && event.target.id !== 'xmuxModal') return;
+			const modal = document.getElementById('xmuxModal');
+			if (!modal) return;
+			modal.classList.remove('show');
+			fillXmuxFormFromConfig();
+		}
+
+		// 互斥约束：maxConnections 与 maxConcurrency 不能同时设置，后改的生效、另一个归零
+		function enforceXmuxMutualExclusion(key) {
+			if (key !== 'maxConnections' && key !== 'maxConcurrency') return;
+			const pairKey = key === 'maxConnections' ? 'maxConcurrency' : 'maxConnections';
+			const pairMeta = XMUX_FIELD_META[pairKey];
+			const pairInput = document.getElementById(pairMeta.inputId);
+			if (!pairInput) return;
+			const parsed = parseXmuxFieldValue(pairInput.value, pairKey);
+			if (!parsed.ok || !isXmuxValueSet(parsed.value)) return;
+			pairInput.value = '0';
+			setXmuxFieldError(pairKey, '');
+			flashXmuxConflictHighlight(getXmuxFieldElement(pairKey));
+		}
+
+		// input 事件：只做互斥联动与错误清除，不改写用户正在输入的内容
+		function handleXmuxFieldInput(event, key) {
+			const input = (event && event.target) ? event.target : null;
+			if (!input || !XMUX_FIELD_META[key]) return;
+			const parsed = parseXmuxFieldValue(input.value, key);
+			if (!parsed.ok) return;
+			setXmuxFieldError(key, '');
+			if (isXmuxValueSet(parsed.value)) enforceXmuxMutualExclusion(key);
+		}
+
+		// change 事件：合法则规范化写法（" 16 - 32 " → "16-32"），非法则标红提示、保留原文供修改
+		function handleXmuxFieldCommit(event, key) {
+			const input = (event && event.target) ? event.target : null;
+			if (!input || !XMUX_FIELD_META[key]) return;
+			const parsed = parseXmuxFieldValue(input.value, key);
+			if (!parsed.ok) {
+				setXmuxFieldError(key, parsed.message);
+				return;
+			}
+			setXmuxFieldError(key, '');
+			input.value = String(parsed.value);
+			if (isXmuxValueSet(parsed.value)) enforceXmuxMutualExclusion(key);
+		}
+
+		// 收集并校验全部字段；firstInvalidKey 非空表示存在格式错误
+		function collectXmuxFormValues() {
+			const values = {};
+			let firstInvalidKey = null;
+			XMUX_FIELD_KEYS.forEach((key) => {
+				const meta = XMUX_FIELD_META[key];
+				const input = document.getElementById(meta.inputId);
+				const parsed = parseXmuxFieldValue(input ? input.value : '', key);
+				if (!parsed.ok) {
+					setXmuxFieldError(key, parsed.message);
+					if (!firstInvalidKey) firstInvalidKey = key;
+					return;
+				}
+				setXmuxFieldError(key, '');
+				values[key] = parsed.value;
+			});
+			return { values, firstInvalidKey };
+		}
+
+		// 保存中禁用三个按钮，防止重复提交
+		function setXmuxButtonsBusy(busy) {
+			['xmuxResetBtn', 'xmuxCancelBtn', 'xmuxSaveBtn'].forEach((id) => {
+				const button = document.getElementById(id);
+				if (button) button.disabled = !!busy;
+			});
+		}
+
+		// 保存：表单 -> 校验 -> currentConfig['连接复用'].xmux -> 立即 POST 整个配置
+		async function saveXmuxSettings() {
+			if (xmuxSaving) return;
+			const xmuxConfig = getXmuxConfig();
+			if (!xmuxConfig) {
+				showToast('😢 当前后端版本不支持连接复用设置', 'error');
+				return;
+			}
+
+			const collected = collectXmuxFormValues();
+			if (collected.firstInvalidKey) {
+				showToast('😢 有参数格式不正确，请检查标红的输入框', 'error');
+				const invalidInput = document.getElementById(XMUX_FIELD_META[collected.firstInvalidKey].inputId);
+				if (invalidInput) invalidInput.focus();
+				return;
+			}
+			const nextValues = collected.values;
+			// 互斥：任一字段「已设置」即算占用（数字 > 0，或范围上限 > 0）
+			if (isXmuxValueSet(nextValues.maxConnections) && isXmuxValueSet(nextValues.maxConcurrency)) {
+				showToast('😢 「最大连接数」与「最大并发数」不能同时设置，请把其中一个改成 0', 'error');
+				return;
+			}
+
+			const previousXmux = (xmuxConfig.xmux && typeof xmuxConfig.xmux === 'object')
+				? JSON.parse(JSON.stringify(xmuxConfig.xmux))
+				: null;
+
+			xmuxSaving = true;
+			setXmuxButtonsBusy(true);
+			xmuxConfig.xmux = Object.assign({}, previousXmux || {}, nextValues);
+
+			// 传输协议此刻可能只改在 DOM 里（模块尚未保存），这里按 saveConfig() 同语义回写一次，
+			// 否则会出现「传输协议=ws 且 连接复用.启用=true」这种服务端不会生效的自相矛盾配置
+			const hasTransportField = currentConfig['传输协议'] !== undefined;
+			const transportGroupEl = document.getElementById('transportGroup');
+			const transportSelectEl = document.getElementById('transport');
+			const shouldSyncTransport = hasTransportField
+				&& !!transportGroupEl
+				&& !!transportSelectEl
+				&& transportGroupEl.style.display !== 'none';
+			const previousTransport = hasTransportField ? currentConfig['传输协议'] : undefined;
+			let transportSynced = false;
+			if (shouldSyncTransport) {
+				currentConfig['传输协议'] = transportSelectEl.value;
+				transportSynced = true;
+			}
+
+			try {
+				const response = await fetch('/admin/config.json', {
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+						'Cache-Control': 'no-cache, no-store, must-revalidate',
+						'Pragma': 'no-cache',
+						'Expires': '0'
+					},
+					body: JSON.stringify(currentConfig)
+				});
+
+				if (!response.ok) throw new Error('保存失败');
+
+				// 已落盘：同步基准配置，避免之后点模块「取消」把已保存的值回滚成旧值
+				originalConfig['连接复用'] = JSON.parse(JSON.stringify(xmuxConfig));
+				if (transportSynced) {
+					originalConfig['传输协议'] = currentConfig['传输协议'];
+				}
+				closeXmuxModal();
+				showToast('✅ 连接复用设置已保存，请更新订阅，才能获取最新节点内容！', 'success');
+			} catch (error) {
+				// 未落盘：回滚内存中的 xmux 与传输协议，弹窗保持打开，用户已输入的内容仍留在表单里
+				if (previousXmux) {
+					xmuxConfig.xmux = previousXmux;
+				} else {
+					delete xmuxConfig.xmux;
+				}
+				if (transportSynced) {
+					if (previousTransport === undefined) {
+						delete currentConfig['传输协议'];
+					} else {
+						currentConfig['传输协议'] = previousTransport;
+					}
+				}
+				showToast('😢 ' + error.message + '，请检测网络环境，或关闭代理后再试！', 'error');
+			} finally {
+				xmuxSaving = false;
+				setXmuxButtonsBusy(false);
+			}
+		}
+
+		// 还原默认参数：只把默认值填进表单，不落盘 —— 由用户自己决定「保存」还是「取消」
+		function resetXmuxDefaults() {
+			if (xmuxSaving) return;
+			XMUX_FIELD_KEYS.forEach((key) => {
+				const meta = XMUX_FIELD_META[key];
+				clearXmuxConflictHighlight(getXmuxFieldElement(key));
+				setXmuxFieldError(key, '');
+				const input = document.getElementById(meta.inputId);
+				if (!input) return;
+				input.value = String(XMUX_DEFAULT_VALUES[key] === undefined ? 0 : XMUX_DEFAULT_VALUES[key]);
+			});
+			showToast('已填入默认参数，点击「保存」后才会生效', 'info');
+		}
+
 		// HOSTS 编辑模态框相关函数
 		function openHostsEditModal(event) {
 			if (event) event.stopPropagation();
@@ -24100,6 +35026,8 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 					return;
 				}
 			} else if (mode === 'custom') {
+				// 保存前先清洗全角井号（＃→#）与全角冒号（：→:），确保提交到 /admin/ADD.txt 的是修正后的内容
+				applyFullWidthCharSanitize(true);
 				const customIPs = document.getElementById('customIPs').value.trim();
 				if (!customIPs) {
 					showToast('自定义优选地址不能为空', 'error');
@@ -24202,6 +35130,9 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				}
 
 				if (currentConfig.ECHConfig?.SNI !== undefined) {
+					// 保存前兜底：输入框可能没触发 change（如脚本直接调保存），统一清洗为纯域名
+					const sniInputEl = document.getElementById('echSNIInput');
+					if (sniInputEl) setEchSNIFieldValue(sniInputEl.value, { normalize: true, skipMarkModified: true });
 					const sniValue = document.getElementById('echSNIValue').value;
 					currentConfig.ECHConfig.SNI = sniValue === '' ? null : sniValue;
 				}
@@ -24236,6 +35167,15 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				}
 			}
 
+			// 保存连接复用「启用」状态（仅当字段存在且版本支持时写入，避免低版本后端写入无意义字段）
+			if (xmuxFeatureEnabled) {
+				const xmuxConfig = getXmuxConfig();
+				const xmuxEnabledCheckbox = document.getElementById('xmuxEnabled');
+				if (xmuxConfig && xmuxEnabledCheckbox) {
+					xmuxConfig['启用'] = !!xmuxEnabledCheckbox.checked;
+				}
+			}
+
 			await saveConfigToServer('config');
 			// 更新网页标题
 			document.title = \`\${currentConfig.优选订阅生成?.SUBNAME || 'edgetunnel'}设置页面 - 管理后台\`;
@@ -24261,6 +35201,9 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 
 				// 保存ECHConfig.SNI（如果存在）
 				if (currentConfig.ECHConfig?.SNI !== undefined) {
+					// 保存前兜底：输入框可能没触发 change，统一清洗为纯域名
+					const sniInputEl = document.getElementById('echSNIInput');
+					if (sniInputEl) setEchSNIFieldValue(sniInputEl.value, { normalize: true, skipMarkModified: true });
 					const sniValue = document.getElementById('echSNIValue').value;
 					currentConfig.ECHConfig.SNI = sniValue === '' ? null : sniValue;
 				}
@@ -24680,9 +35623,9 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		function saveModuleStates() {
 			const states = {};
 			document.querySelectorAll('.module').forEach((module, index) => {
-				const title = module.querySelector('.module-title')?.textContent?.trim() || ('module-' + index);
+				const title = module.querySelector('.module-label')?.textContent?.trim() || module.querySelector('.module-title')?.textContent?.trim() || ('module-' + index);
 				// 不保存"查看操作日志"和"当前网络信息"模块的状态
-				if (title !== '📋 查看操作日志' && title !== '🌍 当前网络信息' && module.id !== 'preferredSubscriptionModule') {
+				if (title !== '查看操作日志' && title !== '当前网络信息' && module.id !== 'preferredSubscriptionModule') {
 					states[title] = !module.classList.contains('collapsed');
 				}
 			});
@@ -24698,13 +35641,13 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			const isFirstVisit = !savedStates;
 
 			document.querySelectorAll('.module').forEach((module, index) => {
-				const title = module.querySelector('.module-title')?.textContent?.trim() || ('module-' + index);
+				const title = module.querySelector('.module-label')?.textContent?.trim() || module.querySelector('.module-title')?.textContent?.trim() || ('module-' + index);
 				let shouldBeExpanded;
 
 				// "查看操作日志"模块始终保持折叠状态，"当前网络信息"模块始终展开
-				if (title === '📋 查看操作日志') {
+				if (title === '查看操作日志') {
 					shouldBeExpanded = false;
-				} else if (title === '🌍 当前网络信息') {
+				} else if (title === '当前网络信息') {
 					shouldBeExpanded = true;
 				} else if (module.id === 'preferredSubscriptionModule') {
 					shouldBeExpanded = true;
@@ -24733,6 +35676,12 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 						content.style.height = '0px';
 						content.style.overflow = 'hidden';
 					}
+				}
+
+				// 同步折叠按钮的 aria-expanded（只作用于显式声明了该属性的标题行）
+				const ariaTitle = module.querySelector('.module-title[aria-expanded]');
+				if (ariaTitle) {
+					ariaTitle.setAttribute('aria-expanded', module.classList.contains('collapsed') ? 'false' : 'true');
 				}
 			});
 		}
@@ -28362,40 +39311,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		// ECH 帮助模态框函数
 		function showECHHelpModal() {
 			document.getElementById('echHelpModal').classList.add('show');
-
-			// 计算并设置内容高度以适应浏览器高度
-			setTimeout(() => {
-				calculateECHContentHeight();
-				// 窗口大小改变时重新计算
-				window.addEventListener('resize', calculateECHContentHeight);
-			}, 0);
-		}
-
-		function calculateECHContentHeight() {
-			const modal = document.querySelector('.ech-help-modal');
-			const tabContent = document.querySelector('.ech-tab-content');
-			const tabs = document.querySelector('.ech-tabs');
-			const closeBtn = document.querySelector('#echHelpModal .modal-close');
-			const bottomBtn = document.querySelector('#echHelpModal .btn-close-modal');
-
-			if (!modal || !tabContent) return;
-
-			// 获取浏览器视口高度
-			const viewportHeight = window.innerHeight;
-
-			// 计算各个元素的高度（带上下文margin/padding）
-			const modalPadding = 20; // 模态框内边距
-			const tabsHeight = tabs ? tabs.offsetHeight + 15 : 50; // 选项卡高度 + margin
-			const closeBtnHeight = 40; // 关闭按钮高度
-			const bottomBtnHeight = bottomBtn ? bottomBtn.offsetHeight + 20 : 60; // 底部按钮高度 + margin
-			const headerHeight = 20; // 其他上边距
-
-			// 计算可用的内容高度
-			// viewportHeight - (顶部padding + 选项卡 + 底部按钮 + 底部padding)
-			const availableHeight = viewportHeight - (modalPadding * 2 + tabsHeight + bottomBtnHeight + headerHeight);
-
-			// 设置最大高度，确保不超出视口
-			tabContent.style.maxHeight = Math.max(200, availableHeight) + 'px';
 		}
 
 		function closeECHHelpModal(event) {
@@ -28417,7 +39332,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 
 			tokenSection.style.display = displayMode === 'token' ? 'block' : 'none';
 			uuidSection.style.display = displayMode === 'uuid' ? 'block' : 'none';
-			customIPsSection.style.display = displayMode === 'customIPs' ? 'block' : 'none';
+			customIPsSection.style.display = displayMode === 'customIPs' ? 'flex' : 'none';
 
 			if (titleEl) {
 				if (displayMode === 'uuid') {
@@ -28440,15 +39355,104 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			modal.classList.remove('show');
 		}
 
+		// ==================== 自定义优选 填写说明 · 交互（复制 / 分段切换） ====================
+		// 只作用于 #authTokenCustomIPsSection 内部，不触碰 TOKEN / UUID 两个模式的逻辑。
+		(function () {
+			const section = document.getElementById('authTokenCustomIPsSection');
+			if (!section || section.dataset.cipReady === '1') return;
+			section.dataset.cipReady = '1';
+
+			const legacyCopy = (text) => {
+				const ta = document.createElement('textarea');
+				ta.value = text;
+				ta.setAttribute('readonly', '');
+				ta.style.position = 'fixed';
+				ta.style.top = '-1000px';
+				document.body.appendChild(ta);
+				ta.select();
+				let ok = false;
+				try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+				document.body.removeChild(ta);
+				return ok;
+			};
+
+			const doCopy = (btn) => {
+				const text = btn.getAttribute('data-copy') || '';
+				const row = btn.closest('.cip-row');
+				const done = (ok) => {
+					btn.classList.add('is-done');
+					if (row) row.classList.add('is-copied');
+					btn.textContent = ok ? '已复制 ✓' : '请手动复制';
+					setTimeout(() => {
+						btn.classList.remove('is-done');
+						if (row) row.classList.remove('is-copied');
+						btn.textContent = '复制';
+					}, 1600);
+					if (!ok && row) {
+						const code = row.querySelector('.cip-code');
+						if (!code) return;
+						const range = document.createRange();
+						range.selectNodeContents(code);
+						const sel = window.getSelection();
+						sel.removeAllRanges();
+						sel.addRange(range);
+					}
+				};
+				if (navigator.clipboard && navigator.clipboard.writeText) {
+					navigator.clipboard.writeText(text).then(() => done(true), () => done(legacyCopy(text)));
+				} else {
+					done(legacyCopy(text));
+				}
+			};
+
+			const setTab = (name) => {
+				section.setAttribute('data-cip-tab', name);
+				section.querySelectorAll('.cip-seg-btn').forEach((b) => {
+					const on = b.getAttribute('data-cip-tab') === name;
+					b.classList.toggle('is-on', on);
+					b.setAttribute('aria-selected', String(on));
+				});
+			};
+
+			section.setAttribute('data-cip-tab', 'examples');
+
+			section.addEventListener('click', (ev) => {
+				const copyBtn = ev.target.closest('.cip-copy');
+				if (copyBtn) { doCopy(copyBtn); return; }
+
+				const segBtn = ev.target.closest('.cip-seg-btn');
+				if (segBtn) { setTab(segBtn.getAttribute('data-cip-tab')); return; }
+
+				// 窄屏：整张示例卡可点复制
+				if (window.innerWidth <= 640) {
+					const row = ev.target.closest('.cip-row');
+					if (row) {
+						const btn = row.querySelector('.cip-copy');
+						if (btn) doCopy(btn);
+					}
+				}
+			});
+
+			// 单行省略号会截断长链接，挂 title 便于悬停查看完整内容
+			section.querySelectorAll('.cip-copy').forEach((btn) => {
+				const row = btn.closest('.cip-row');
+				const code = row && row.querySelector('.cip-code');
+				const text = btn.getAttribute('data-copy');
+				if (code && text) code.setAttribute('title', text);
+			});
+		})();
+
 		function switchECHTab(tabIndex) {
-			// 切换选项卡按钮状态
+			// 切换选项卡按钮状态（同步 active 类与 aria-selected）
 			const tabs = document.querySelectorAll('.ech-tab');
 			tabs.forEach((tab, index) => {
-				if (index === tabIndex) {
+				const isActive = index === tabIndex;
+				if (isActive) {
 					tab.classList.add('active');
 				} else {
 					tab.classList.remove('active');
 				}
+				tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
 			});
 
 			// 切换选项卡内容
@@ -28461,11 +39465,17 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				}
 			});
 
-			// 自动滚动到活跃选项卡
+			// 切换后把内容区滚回顶部（限定在 ECH 弹窗内，避免命中页面上其它 .ech-content）
+			const contentEl = document.querySelector('#echHelpModal .ech-content');
+			if (contentEl) {
+				contentEl.scrollTop = 0;
+			}
+
+			// 自动滚动到活跃选项卡（分段控件不需要滚动时跳过）
 			const activeTab = tabs[tabIndex];
 			if (activeTab) {
 				const tabsContainer = document.querySelector('.ech-tabs');
-				if (tabsContainer) {
+				if (tabsContainer && tabsContainer.scrollWidth > tabsContainer.clientWidth + 2) {
 					activeTab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
 				}
 			}
@@ -28474,7 +39484,8 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		// ECH 选项卡拖拽功能
 		function initECHTabsDrag() {
 			const tabsContainer = document.querySelector('.ech-tabs');
-			if (!tabsContainer) return;
+			// 分段控件没有横向溢出时直接退出，避免吞掉选项卡的点击
+			if (!tabsContainer || tabsContainer.scrollWidth <= tabsContainer.clientWidth + 2) return;
 
 			let isDown = false;
 			let startX;
@@ -29356,6 +40367,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 					updateProtocol();
 					syncFingerprintSelectFromConfig();
 					syncALPNSelectFromConfig();
+					syncXmuxFromConfig();
 				} else if (section === 'proxy') {
 					applyProxyConfigToForm();
 				} else if (section === 'convert') {
@@ -30095,8 +41107,17 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			initUserMode();
 			// 行编辑器（含 #customIPs 的语法高亮层）由 initLineEditor 单管线统一初始化
 			initLineEditor('customIPs');
+			// #customIPs 失焦时自动清洗全角井号（＃→#）。
+			// 仅挂 blur，不挂 input，避免干扰输入法与打字过程。
+			const customIPsEditor = document.getElementById('customIPs');
+			if (customIPsEditor) {
+				customIPsEditor.addEventListener('blur', () => applyFullWidthCharSanitize(true));
+			}
 			initNodeUUIDEasterEgg();
-			initVersionCopyEasterEgg();
+			// PROXYIP 预设下拉（自绘面板）：绑定开合/选中/键盘导航
+			initProxyIPPresetPicker();
+			// ECH 的两个预设下拉（与 PROXYIP 同款自绘面板）：渲染条目并绑定开合/选中/键盘导航
+			initEchPresetPickers();
 			// 按协议注册表生成公开库的协议胶囊（新增协议后无需改 HTML）
 			renderChainLibProtocols();
 			// 独立预加载 SubConfig 数据，不阻塞主流程
@@ -31808,172 +42829,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			document.addEventListener('keydown', escHandler);
 		}
 
-		// ==================== 获取更多 PROXYIP 相关函数 ====================
-
-		function showGetMoreProxyIPModal() {
-			showExploreProxyModal('proxyip');
-			// 重置已选
-			selectedProxyIPs = [];
-			updateSelectedProxyIPsUI();
-		}
-
-		function closeGetMoreProxyIPModal(event) {
-			closeExploreProxyModal('proxyip', event);
-		}
-
-		function onProxyIPDataRegionChange() {
-			onProxyRegionChange('proxyip');
-		}
-
-		async function verifySingleProxyIP(proxy, signal) {
-			const config = proxyConfigs['proxyip'];
-			const proxyIp = proxy.proxy; // format: ip
-
-			if (signal && signal.aborted) return;
-
-			// 设置15秒超时
-			const timeoutId = setTimeout(() => {
-				window[config.verificationStatus][proxyIp] = {
-					status: 'timeout',
-					responseTime: null
-				};
-				updateProxyDisplay('proxyip');
-			}, 10000);
-
-			window[config.verificationTimeouts][proxyIp] = timeoutId;
-
-			try {
-				const response = await fetch(\`https://api.check.proxyip.cmliussss.net/check?proxyip=\${proxyIp}\`, { signal });
-				clearTimeout(window[config.verificationTimeouts][proxyIp]);
-
-				if (response.ok) {
-					const data = await response.json();
-					if (data.success) {
-						window[config.verificationStatus][proxyIp] = {
-							status: 'success',
-							responseTime: data.responseTime,
-							supports_ipv4: data.supports_ipv4 === true,
-							supports_ipv6: data.supports_ipv6 === true
-						};
-					} else {
-						window[config.verificationStatus][proxyIp] = {
-							status: 'failed',
-							responseTime: null
-						};
-					}
-				} else {
-					window[config.verificationStatus][proxyIp] = {
-						status: 'failed',
-						responseTime: null
-					};
-				}
-			} catch (error) {
-				if (signal && signal.aborted) return;
-				window[config.verificationStatus][proxyIp] = {
-					status: 'failed',
-					responseTime: null
-				};
-			}
-			updateProxyDisplay('proxyip');
-		}
-
-		function addSelectedProxyIP() {
-			const select = document.getElementById('proxyIPProxySelect');
-			const ip = select.value;
-			if (!ip) return;
-
-			if (selectedProxyIPs.length >= 8) {
-				showToast('最多只能选择 8 个 ProxyIP', 'warning');
-				return;
-			}
-
-			if (selectedProxyIPs.includes(ip)) {
-				showToast('该 IP 已在选择列表中', 'warning');
-				return;
-			}
-
-			selectedProxyIPs.push(ip);
-			updateSelectedProxyIPsUI();
-			updateProxyIPConfirmButton();
-		}
-
-		function removeSelectedProxyIP(ip) {
-			selectedProxyIPs = selectedProxyIPs.filter(item => item !== ip);
-			updateSelectedProxyIPsUI();
-			updateProxyIPConfirmButton();
-		}
-
-		function updateSelectedProxyIPsUI() {
-			const container = document.getElementById('selectedProxyIPsContainer');
-			container.innerHTML = '';
-
-			selectedProxyIPs.forEach(ip => {
-				// 查找对应的国家 emoji
-				const dataList = window.proxyIPListData || [];
-				const proxyData = dataList.find(p => p.ip === ip);
-				const emoji = proxyData?.country_emoji || '🌐';
-
-				// 构建 title 信息
-				let titleText = '';
-				if (proxyData) {
-					const city = proxyData.city || '未知';
-					const country = proxyData.country || '未知';
-					const countryName = proxyData.country_cn || '未知';
-					const clientIp = proxyData.clientIp || ip;
-					const asn = proxyData.asn || '未知';
-					const asOrganization = proxyData.asOrganization || '未知';
-
-					titleText = \`\${city}\\n国家: [\${country}]\${countryName}\\n落地IP: \${clientIp}\\nASN: \${asn}\\n运营商: \${asOrganization}\`;
-				}
-
-				const tag = document.createElement('div');
-				tag.style.cssText = 'background: #fee2e2; border: 1px solid #ef4444; color: #b91c1c; padding: 4px 10px; border-radius: 9999px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500;';
-				if (titleText) {
-					tag.title = titleText;
-				}
-				tag.innerHTML = \`
-					<span>\${emoji} \${ip}</span>
-					<span onclick="removeSelectedProxyIP('\${ip}')" style="cursor: pointer; font-weight: bold; font-size: 16px;">×</span>
-				\`;
-				container.appendChild(tag);
-			});
-		}
-
-		function updateProxyIPConfirmButton() {
-			const btn = document.getElementById('proxyIPConfirmBtn');
-			btn.disabled = selectedProxyIPs.length === 0;
-		}
-
-		function confirmSelectProxyIP() {
-			const input = document.getElementById('proxyIP');
-			if (input) {
-				input.value = selectedProxyIPs.join(',');
-				input.dispatchEvent(new Event('change', { bubbles: true }));
-				markModified('proxy');
-			}
-
-			closeGetMoreProxyIPModal();
-
-			// 如果勾选了自动获取，取消勾选
-			const autoProxyCheck = document.getElementById('autoProxy');
-			if (autoProxyCheck && autoProxyCheck.checked) {
-				autoProxyCheck.checked = false;
-				if (typeof toggleAutoProxy === 'function') toggleAutoProxy();
-			}
-
-			const config = proxyConfigs['proxyip'];
-			if (config.abortController) {
-				config.abortController.abort();
-				config.abortController = null;
-			}
-
-			// 亮起保存和取消按钮
-			const saveBtn = document.getElementById('saveProxyBtn');
-			const cancelBtn = document.getElementById('cancelProxyBtn');
-			if (saveBtn) saveBtn.disabled = false;
-			if (cancelBtn) cancelBtn.disabled = false;
-		}
-
 		// ==================== SOCKS5 相关函数 ====================
 
 		// 代理类型配置
@@ -32025,22 +42880,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				inputId: 'httpsAddr',
 				abortController: null,
 				verifySingleFunction: (proxy, signal) => verifySingleProxy(proxy, 'https', signal)
-			},
-			proxyip: {
-				modalId: 'getMoreProxyIPModal',
-				regionSelectId: 'proxyIPDataRegionSelect',
-				proxySelectId: 'proxyIPProxySelect',
-				proxySelectGroupId: 'proxyIPProxySelectGroup',
-				confirmBtnId: 'proxyIPConfirmBtn',
-				listData: 'proxyIPListData',
-				countryMap: 'proxyIPCountryMap',
-				verificationStatus: 'proxyIPVerificationStatus',
-				verificationTimeouts: 'proxyIPVerificationTimeouts',
-				url: 'https://zip.cm.edu.kg.cmliussss.net/all.json',
-				description: 'ProxyIP列表',
-				inputId: 'proxyIP',
-				abortController: null,
-				verifySingleFunction: (proxy, signal) => verifySingleProxyIP(proxy, signal)
 			}
 		};
 
@@ -32099,13 +42938,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		let socks5CountryMap = {};
 		let socks5VerificationStatus = {}; // 存储验证状态
 		let socks5VerificationTimeouts = {}; // 存储超时计时器
-
-		// 存储 ProxyIP 数据
-		let proxyIPListData = [];
-		let proxyIPCountryMap = {};
-		let proxyIPVerificationStatus = {};
-		let proxyIPVerificationTimeouts = {};
-		let selectedProxyIPs = []; // 存储用户选择的 ProxyIP
 
 		function showExploreSocks5Modal() {
 			showExploreProxyModal('socks5');
@@ -32210,22 +43042,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				let statusText = '验证中';
 
 				if (status.status === 'success') {
-					if (type === 'proxyip') {
-						const supportsV4 = status.supports_ipv4 === true;
-						const supportsV6 = status.supports_ipv6 === true;
-
-						if (supportsV4 && supportsV6) {
-							emoji = '✅✅';
-						} else if (supportsV4 && !supportsV6) {
-							emoji = '✅🔴';
-						} else if (!supportsV4 && supportsV6) {
-							emoji = '🔴✅';
-						} else {
-							emoji = '🔴🔴';
-						}
-					} else {
-						emoji = '✅';
-					}
+					emoji = '✅';
 					statusText = \`\${status.responseTime}ms\`;
 				} else if (status.status === 'timeout') {
 					emoji = '🔴';
@@ -32241,18 +43058,14 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 					? configForLabel.formatProxyOptionLabel(proxy, status, { emoji, statusText, type })
 					: '';
 
-				// ProxyIP 模式下 label 稍微不同，不包含协议前缀
-				const label = customLabel || (type === 'proxyip'
-					? \`\${emoji}[\${statusText}]\${proxy.ip}\${proxy.city ? \` - \${proxy.city}\` : ''},AS\${proxy.asn}\`
-					: \`\${emoji}[\${statusText}]\${proxy.city},AS\${proxy.asn},\${proxy.asOrganization}\`);
+				const label = customLabel || \`\${emoji}[\${statusText}]\${proxy.city},AS\${proxy.asn},\${proxy.asOrganization}\`;
 
 				const disabled = !isSelectable || status.status !== 'success';
-				// ProxyIP 不需要默认选中，因为是多选触发
-				const selected = type !== 'proxyip' && isSelectable && status.status === 'success' && successfulProxies.indexOf(proxy) === 0 ? 'selected' : '';
+				const selected = isSelectable && status.status === 'success' && successfulProxies.indexOf(proxy) === 0 ? 'selected' : '';
 				return \`<option value="\${proxy.proxy}" \${disabled ? 'disabled' : ''} \${selected}>\${label}</option>\`;
 			}
 
-			let html = type === 'proxyip' ? '<option value="">-- 请选择代理 --</option>' : '';
+			let html = '';
 			if (successfulProxies.length > 0) {
 				// 有成功的代理，显示所有代理
 				sortedProxies.forEach(proxy => {
@@ -32263,7 +43076,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				html = '<option value="">很抱歉，当前地区无可用代理，请切换其他地区。</option>';
 			} else {
 				// 验证中，显示代理列表
-				html = (type === 'proxyip' ? '<option value="">正在验证可用性，请稍候...</option>' : '<option value="">正在验证可用性，请稍候...</option>');
+				html = '<option value="">正在验证可用性，请稍候...</option>';
 				sortedProxies.forEach(proxy => {
 					html += generateProxyOption(proxy, false);
 				});
@@ -32271,11 +43084,11 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 
 			select.innerHTML = html;
 
-			// 恢复用户的选择 (ProxyIP 模式下如果当前选中的仍然有效，也恢复)
+			// 恢复用户的选择
 			if (successfulProxies.length > 0) {
 				if (currentValue && successfulProxies.some(p => p.proxy === currentValue)) {
 					select.value = currentValue;
-				} else if (type !== 'proxyip') {
+				} else {
 					select.value = successfulProxies[0].proxy;
 				}
 			}
@@ -32358,15 +43171,13 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		const lastMappedProxy = {
 			socks5: null,
 			http: null,
-			https: null,
-			proxyip: null
+			https: null
 		};
 
 		const proxyMaps = {
 			socks5: { map: null, marker: null },
 			http: { map: null, marker: null },
-			https: { map: null, marker: null },
-			proxyip: { map: null, marker: null }
+			https: { map: null, marker: null }
 		};
 
 		function initProxyMap(type) {
@@ -32376,8 +43187,8 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				if (window.__cdnLibs) window.__cdnLibs.ready.then(function () { if (window.L) initProxyMap(type); });
 				return;
 			}
-			const containerId = type === 'socks5' ? 'proxy-map-socks5' : (type === 'http' ? 'proxy-map-http' : (type === 'https' ? 'proxy-map-https' : 'proxy-map-proxyip'));
-			const container = document.getElementById(containerId);
+			const containerId = type === 'socks5' ? 'proxy-map-socks5' : (type === 'http' ? 'proxy-map-http' : (type === 'https' ? 'proxy-map-https' : null));
+			const container = containerId ? document.getElementById(containerId) : null;
 			if (!container) return;
 
 			// 如果地图已存在，先刷新布局
@@ -32502,26 +43313,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			fetchWithAutoMirror(url, config.description)
 				.then(text => {
 					let data = JSON.parse(text);
-					if (type === 'proxyip') {
-						// all.json format has a 'data' array
-						data = data.data.filter(item =>
-							Array.isArray(item.port) ? item.port.includes(443) : item.port === 443
-						).map(item => ({
-							proxy: item.ip,
-							ip: item.ip,
-							country: item.meta?.country || 'Unknown',
-							country_cn: item.meta?.country_cn || '未知',
-							country_en: item.meta?.country_en || 'Unknown',
-							country_emoji: item.meta?.country_emoji || '🏳️',
-							city: item.meta?.city || '未知',
-							clientIp: item.meta?.clientIp || item.ip,
-							asn: item.meta?.asn || 0,
-							asOrganization: item.meta?.asOrganization || '未知',
-							continent: item.meta?.continent || 'Unknown',
-							latitude: item.meta?.latitude !== undefined ? item.meta.latitude : (item.meta?.colo?.lat !== undefined ? item.meta.colo.lat : null),
-							longitude: item.meta?.longitude !== undefined ? item.meta.longitude : (item.meta?.colo?.lon !== undefined ? item.meta.colo.lon : null)
-						}));
-					}
 					window[config.listData] = data;
 					window[config.countryMap] = buildCountryMap(window[config.listData], window[config.countryMap]);
 					populateProxyRegionSelect(type);
@@ -32655,7 +43446,6 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			socks5: { lastUpdate: 0, pending: false, timer: null, selectOpen: false, listenersAdded: false },
 			http: { lastUpdate: 0, pending: false, timer: null, selectOpen: false, listenersAdded: false },
 			https: { lastUpdate: 0, pending: false, timer: null, selectOpen: false, listenersAdded: false },
-			proxyip: { lastUpdate: 0, pending: false, timer: null, selectOpen: false, listenersAdded: false },
 			chain_socks5: { lastUpdate: 0, pending: false, timer: null, selectOpen: false, listenersAdded: false },
 			chain_http: { lastUpdate: 0, pending: false, timer: null, selectOpen: false, listenersAdded: false },
 			chain_https: { lastUpdate: 0, pending: false, timer: null, selectOpen: false, listenersAdded: false },
@@ -33148,6 +43938,1948 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			showToast('🎉 24小时内不会再提示', 'info');
 		}
 
+		// ==================== 节点配置向导 ====================
+		// 数据源与后台其它 RAW 资源保持一致：原始链接 + 全部镜像并发抢占，谁先成功用谁
+		const NODE_CONFIG_WIZARD_URL = 'https://raw.githubusercontent.com/cmliu/cmliu/main/json/edt-node-config.json';
+		const NODE_CONFIG_RETRY_DELAYS = [2000, 6000];   // 首次失败后的两次静默重试，都失败才提示
+		const NODE_CONFIG_STORE_KEY = '节点配置模板';
+		const NODE_CONFIG_VERSION_WAIT_TIMEOUT = 8000;   // 等版本号的上限，超时后按"当前已知版本"判定，避免一直转圈
+
+		// 右下角浮动入口的拖拽手势参数
+		// 手势模型：鼠标按下即进入拖拽（不需要等待）；触摸/笔长按 250ms 才进入拖拽；
+		// 位移超过 CLICK_MOVE_PX 才算"真的移动过"，否则松手仍按一次普通点击处理（打开向导）
+		const NODE_CONFIG_FAB_LONG_PRESS_MS = 250;                        // 触摸/笔长按多久进入拖拽态（鼠标不走长按）
+		const NODE_CONFIG_FAB_MOVE_CANCEL_PX = 8;                         // 长按未成立前位移超过该值视为滚动，取消长按
+		const NODE_CONFIG_FAB_CLICK_MOVE_PX = 4;                          // 拖拽位移超过该值才算真的移动过，否则仍算点击
+		const NODE_CONFIG_FAB_MARGIN = 8;                                 // 拖拽时距视口边缘的留白（桌面）
+		const NODE_CONFIG_FAB_SAFE_MARGIN_MOBILE = 12;                    // 窄屏的安全边距（手势区更好避让）
+		const NODE_CONFIG_FAB_SNAP_MS = 240;                              // 越界自愈滑回默认位的时长
+		const NODE_CONFIG_FAB_STORAGE_KEY = 'nodeConfigFabPosition';      // 位置持久化 key
+
+		// 模板 config 里用到的字段 → 该功能的最低版本（与面板功能开关共用同一份常量，避免两处漂移）
+		// 只收录当前面板真正做了版本门控的字段：
+		// - ALPN：只有非空字符串才算"用到"（空串表示不指定 ALPN，老版本也能用）
+		// - 连接复用（XHTTP xmux）：只有 启用===true 或带了 xmux 参数才算"用到"，启用:false 的空壳不算
+		// ECH / SS / Fingerprint / 协议类型 / 传输协议 / 跳过证书验证 在当前面板没有版本门控，不要加进来
+		const NODE_CONFIG_FEATURE_GATES = [
+			{
+				field: 'ALPN',
+				label: 'ALPN 自定义',
+				minVersion: ALPN_FEATURE_MIN_VERSION,
+				isUsed: function (config) {
+					return !!config && typeof config.ALPN === 'string' && config.ALPN.trim() !== '';
+				},
+				isEnabled: function () { return alpnFeatureEnabled; }
+			},
+			{
+				field: '连接复用',
+				label: '连接复用（XHTTP xmux）',
+				minVersion: XMUX_FEATURE_MIN_VERSION,
+				isUsed: function (config) {
+					const reuse = config && config['连接复用'];
+					if (!reuse || typeof reuse !== 'object') return false;
+					return reuse['启用'] === true || (!!reuse.xmux && typeof reuse.xmux === 'object');
+				},
+				isEnabled: function () { return xmuxFeatureEnabled; }
+			}
+		];
+
+		// 版本号是异步拿到的：先用一个 Promise 占位，等 setHttpsProxyFeatureAvailability 跑过一次再放行，
+		// 否则版本号还没到手时所有依赖新功能的模板都会被误判成"当前版本不支持"
+		let nodeConfigVersionReadyResolve = null;
+		let nodeConfigVersionReadyDone = false;
+		const nodeConfigVersionReady = new Promise(function (resolve) {
+			nodeConfigVersionReadyResolve = resolve;
+		});
+
+		// 幂等：成功 / UUID 为空 / 重试 3 次失败 / 配置加载失败 多条路径都会调用
+		function markNodeConfigVersionReady() {
+			if (nodeConfigVersionReadyDone) return;
+			nodeConfigVersionReadyDone = true;
+			if (nodeConfigVersionReadyResolve) nodeConfigVersionReadyResolve();
+		}
+
+		// 用 Promise.race 加 setTimeout 兜底：版本号接口卡住时不能让向导一直转圈
+		function waitNodeConfigVersionReady(timeoutMs) {
+			const waitMs = (typeof timeoutMs === 'number' && timeoutMs > 0) ? timeoutMs : NODE_CONFIG_VERSION_WAIT_TIMEOUT;
+			return Promise.race([
+				nodeConfigVersionReady,
+				new Promise(function (resolve) {
+					window.setTimeout(function () {
+						if (!nodeConfigVersionReadyDone) {
+							console.warn('[节点配置向导] 等待版本号超时(' + waitMs + 'ms)，按当前已知版本判定模板可见性');
+						}
+						resolve();
+					}, waitMs);
+				})
+			]);
+		}
+
+		let nodeConfigData = null;
+		let nodeConfigLoadPromise = null;
+		let nodeConfigLoadFailed = false;            // 重试全部失败后置 true，入口菜单据此显示「点击重试」
+		let nodeConfigAnswers = { deploy: '', customDomain: false, grpc: false };
+		let nodeConfigPendingTemplateId = null;
+		let nodeConfigSwitching = false;
+
+		// 页面加载完成后开始拉取；只有拿到合法数据才挂出右下角入口
+		function startNodeConfigLoad(attempt) {
+			if (attempt === 0) {
+				nodeConfigLoadFailed = false;
+				syncHelpEntries();
+			}
+			loadNodeConfigData().then(function (ok) {
+				if (ok) {
+					nodeConfigLoadFailed = false;
+					showHelpFab();
+					syncHelpEntries();
+					return;
+				}
+				const delay = NODE_CONFIG_RETRY_DELAYS[attempt];
+				if (delay === undefined) {
+					nodeConfigLoadFailed = true;
+					syncHelpEntries();
+					showToast('❌ 节点配置数据加载失败，节点配置向导暂不可用', 'error');
+					return;
+				}
+				window.setTimeout(function () { startNodeConfigLoad(attempt + 1); }, delay);
+			});
+		}
+
+		// 单次拉取并解析；并发调用共享同一个 Promise，避免重复请求
+		function loadNodeConfigData() {
+			if (nodeConfigData) return Promise.resolve(true);
+			if (nodeConfigLoadPromise) return nodeConfigLoadPromise;
+
+			nodeConfigLoadPromise = (async function () {
+				try {
+					const text = await fetchWithAutoMirror(NODE_CONFIG_WIZARD_URL + '?_t=' + Date.now(), '节点配置数据');
+					const parsed = JSON.parse(text);
+					if (!parsed || !Array.isArray(parsed['节点配置模板'])) {
+						throw new Error('节点配置数据格式不正确');
+					}
+					nodeConfigData = parsed;
+					return true;
+				} catch (error) {
+					console.error('[节点配置向导] 数据加载失败:', error);
+					return false;
+				} finally {
+					nodeConfigLoadPromise = null;
+				}
+			})();
+
+			return nodeConfigLoadPromise;
+		}
+
+		// ---------- 帮助中心入口：定位容器 / 按钮 / 菜单 ----------
+		// 定位、拖拽、位置记忆、边界钳制全部作用在 .nw-fabwrap 上；
+		// 按钮 #nodeConfigFab 只负责视觉、指针捕获与尺寸测量（菜单绝对定位，不影响 wrap 的盒子）
+		let helpMenuOpen = false;                    // 展开菜单当前是否打开
+		let helpOutsideClickBound = false;           // 「点外面收起菜单」只绑一次
+		let helpEntriesBound = false;                // 两个菜单项只绑一次
+
+		function getHelpFabWrap() {
+			return document.getElementById('helpFabWrap');
+		}
+
+		function getHelpFabButton() {
+			return document.getElementById('nodeConfigFab');
+		}
+
+		// ---------- 右下角浮动入口：拖拽定位 ----------
+		let nodeConfigFabBound = false;              // 事件只绑一次
+		let nodeConfigFabPointerId = null;           // 当前跟踪的 pointerId，null 表示没有进行中的手势
+		let nodeConfigFabLongPressTimer = null;      // 触摸/笔的长按计时器
+		let nodeConfigFabLongPressFired = false;     // 触摸/笔长按是否已成立（成立后松手一律吞掉 click）
+		let nodeConfigFabDragging = false;           // 手势是否已进入拖拽（鼠标按下即 true，触摸要等长按成立）
+		let nodeConfigFabMoved = false;              // 位移是否已超过 CLICK_MOVE_PX（真的移动过）
+		let nodeConfigFabSuppressClick = false;      // 真的移动过 / 长按成立 → 吞掉随后的那次 click
+		let nodeConfigFabOffsetX = 0;                // 指针相对按钮「布局左上角」的偏移
+		let nodeConfigFabOffsetY = 0;
+		let nodeConfigFabBaseLeft = 0;               // 手势开始时的布局位置（offsetLeft/offsetTop，不含 transform）
+		let nodeConfigFabBaseTop = 0;
+		let nodeConfigFabStartX = 0;                 // 按下时的指针位置，用于判断是否滚动 / 是否真的移动过
+		let nodeConfigFabStartY = 0;
+		let nodeConfigFabResizeTimer = null;         // resize 防抖
+		let nodeConfigFabSnapTimer = null;           // 越界自愈的滑回动画计时器
+		let nodeConfigFabClampWarned = false;        // 越界自愈只告警一次，避免刷控制台
+
+		// offsetWidth/Height 不受 transform 影响，比 getBoundingClientRect 更适合算边界
+		function getNodeConfigFabSize(fab) {
+			if (!fab) return { width: 0, height: 0 };
+			const width = fab.offsetWidth || 0;
+			const height = fab.offsetHeight || 0;
+			return { width: width, height: height };
+		}
+
+		// 视口尺寸：宽度用布局视口 clientWidth，高度优先 visualViewport.height
+		//（iOS / Android 地址栏收起、软键盘弹出时 innerHeight 会滞后，直接拿来算边界会算错）
+		function getNodeConfigFabViewport() {
+			const docEl = document.documentElement;
+			const layoutWidth = Math.max(1, Math.round((docEl && docEl.clientWidth) || window.innerWidth || 1));
+			const layoutHeight = Math.max(1, Math.round((docEl && docEl.clientHeight) || window.innerHeight || 1));
+			const viewport = window.visualViewport;
+			const visualHeight = (viewport && Number.isFinite(viewport.height) && viewport.height > 0)
+				? viewport.height
+				: layoutHeight;
+			return {
+				width: layoutWidth,
+				height: Math.max(1, Math.round(Math.min(layoutHeight, visualHeight)))
+			};
+		}
+
+		// 安全边距：桌面 8，窄屏 12（移动端更容易贴边被手势区吃掉）
+		function getNodeConfigFabSafeMargin() {
+			return window.innerWidth <= 640 ? NODE_CONFIG_FAB_SAFE_MARGIN_MOBILE : NODE_CONFIG_FAB_MARGIN;
+		}
+
+		// 合法区间：左上不小于安全边距，右下不超过 视口 - 自身尺寸 - 安全边距
+		function getNodeConfigFabBounds(viewport, size, margin) {
+			return {
+				minLeft: margin,
+				minTop: margin,
+				maxLeft: Math.max(margin, viewport.width - size.width - margin),
+				maxTop: Math.max(margin, viewport.height - size.height - margin)
+			};
+		}
+
+		// FAB 与可视区的交集面积 / 自身面积：小于 0.5 说明已经"跑丢"，需要自愈
+		function getNodeConfigFabVisibleRatio(fab, viewport) {
+			const rect = fab.getBoundingClientRect();
+			const area = Math.max(1, rect.width * rect.height);
+			const overlapWidth = Math.max(0, Math.min(rect.right, viewport.width) - Math.max(rect.left, 0));
+			const overlapHeight = Math.max(0, Math.min(rect.bottom, viewport.height) - Math.max(rect.top, 0));
+			return overlapWidth * overlapHeight / area;
+		}
+
+		// 位置一律走 inline left/top，同时把 right/bottom 置为 auto，避免两套定位互相打架。
+		// 边界用 getNodeConfigFabViewport() 而不是 window.innerWidth/Height：移动端两者不等价
+		function setNodeConfigFabPosition(fab, left, top) {
+			if (!fab) return;
+			const size = getNodeConfigFabSize(fab);
+			const bounds = getNodeConfigFabBounds(getNodeConfigFabViewport(), size, getNodeConfigFabSafeMargin());
+			const safeLeft = Number.isFinite(left)
+				? Math.min(Math.max(left, bounds.minLeft), bounds.maxLeft)
+				: bounds.minLeft;
+			const safeTop = Number.isFinite(top)
+				? Math.min(Math.max(top, bounds.minTop), bounds.maxTop)
+				: bounds.minTop;
+			fab.style.right = 'auto';
+			fab.style.bottom = 'auto';
+			fab.style.left = safeLeft + 'px';
+			fab.style.top = safeTop + 'px';
+		}
+
+		// 存归一化比例而不是像素：换屏 / 改窗口大小后等比还原，不会掉到视口外
+		function saveNodeConfigFabPosition(fab) {
+			if (!fab) return;
+			const size = getNodeConfigFabSize(fab);
+			const viewport = getNodeConfigFabViewport();
+			const parsedLeft = parseFloat(fab.style.left);
+			const parsedTop = parseFloat(fab.style.top);
+			const left = Number.isFinite(parsedLeft) ? parsedLeft : NODE_CONFIG_FAB_MARGIN;
+			const top = Number.isFinite(parsedTop) ? parsedTop : NODE_CONFIG_FAB_MARGIN;
+			const spanX = Math.max(1, viewport.width - size.width);
+			const spanY = Math.max(1, viewport.height - size.height);
+			const payload = {
+				rx: Math.min(1, Math.max(0, left / spanX)),
+				ry: Math.min(1, Math.max(0, top / spanY))
+			};
+			try {
+				window.localStorage.setItem(NODE_CONFIG_FAB_STORAGE_KEY, JSON.stringify(payload));
+			} catch (error) {
+				// 隐私模式 / 存储被禁用会抛异常，位置存不下就当没存过
+				console.warn('[节点配置向导] 浮动入口位置保存失败（可能处于隐私模式）:', error);
+			}
+		}
+
+		// 读回比例；任何非法数据（非 JSON、非有限数、rx/ry 越界）都返回 null，让调用方用默认位置
+		function readNodeConfigFabPosition() {
+			let raw = null;
+			try {
+				raw = window.localStorage.getItem(NODE_CONFIG_FAB_STORAGE_KEY);
+			} catch (error) {
+				console.warn('[节点配置向导] 浮动入口位置读取失败（可能处于隐私模式）:', error);
+				return null;
+			}
+			if (!raw) return null;
+
+			let parsed = null;
+			try {
+				parsed = JSON.parse(raw);
+			} catch (error) {
+				console.warn('[节点配置向导] 浮动入口位置数据已损坏，忽略:', error);
+				return null;
+			}
+			if (!parsed || typeof parsed !== 'object') return null;
+
+			const rx = Number(parsed.rx);
+			const ry = Number(parsed.ry);
+			if (!Number.isFinite(rx) || !Number.isFinite(ry)) return null;
+			if (rx < 0 || rx > 1 || ry < 0 || ry > 1) return null;
+			return { rx: rx, ry: ry };
+		}
+
+		function applySavedNodeConfigFabPosition() {
+			const wrap = getHelpFabWrap();
+			if (!wrap) return;
+			const saved = readNodeConfigFabPosition();
+			if (!saved) return;
+			const size = getNodeConfigFabSize(wrap);
+			const viewport = getNodeConfigFabViewport();
+			const left = saved.rx * Math.max(1, viewport.width - size.width);
+			const top = saved.ry * Math.max(1, viewport.height - size.height);
+			setNodeConfigFabPosition(wrap, left, top);
+		}
+
+		function cancelNodeConfigFabLongPress() {
+			if (nodeConfigFabLongPressTimer !== null) {
+				window.clearTimeout(nodeConfigFabLongPressTimer);
+				nodeConfigFabLongPressTimer = null;
+			}
+		}
+
+		// 进入「可拖拽」手势：只记录抓取偏移 + 捕获指针。
+		// 这里刻意不写 inline left/top、不加 is-dragging、也不吞 click：
+		// - 纯单击时不能把 right/bottom 定位固化成 inline（否则 resize 后按钮不再跟着视口走，会跑出屏幕）
+		// - 是否算「真的拖过」由 pointermove 按位移判定，位置也在那一刻才固化
+		// 偏移用 offsetLeft/offsetTop（布局值）而不是 getBoundingClientRect（含 :hover 的 translateY(-3px)
+		// 与拖拽态 scale），否则每次点击/拖拽都会把视觉位移当成新位置累积下来
+		function startNodeConfigFabDrag(fab, clientX, clientY) {
+			if (!fab || nodeConfigFabDragging) return;
+			// 位置一律读 wrap 的布局值（菜单绝对定位，wrap 的盒子 == 按钮的盒子）
+			const wrap = getHelpFabWrap();
+			if (!wrap) return;
+
+			nodeConfigFabDragging = true;
+			nodeConfigFabBaseLeft = wrap.offsetLeft;
+			nodeConfigFabBaseTop = wrap.offsetTop;
+			nodeConfigFabOffsetX = clientX - nodeConfigFabBaseLeft;
+			nodeConfigFabOffsetY = clientY - nodeConfigFabBaseTop;
+
+			if (nodeConfigFabPointerId !== null) {
+				try {
+					fab.setPointerCapture(nodeConfigFabPointerId);
+				} catch (error) {
+					console.warn('[节点配置向导] 浮动入口指针捕获失败:', error);
+				}
+			}
+		}
+
+		function handleNodeConfigFabPointerMove(event) {
+			if (nodeConfigFabPointerId === null || event.pointerId !== nodeConfigFabPointerId) return;
+
+			const fab = getHelpFabButton();
+			const wrap = getHelpFabWrap();
+			if (!fab || !wrap) return;
+
+			const dx = event.clientX - nodeConfigFabStartX;
+			const dy = event.clientY - nodeConfigFabStartY;
+			const distance = Math.sqrt(dx * dx + dy * dy);
+
+			if (!nodeConfigFabDragging) {
+				if (!nodeConfigFabLongPressFired) {
+					// 触摸/笔：长按还没成立指针就滑走了 → 说明用户想滚页面，放弃长按，别抢滚动
+					if (distance > NODE_CONFIG_FAB_MOVE_CANCEL_PX) {
+						cancelNodeConfigFabLongPress();
+						nodeConfigFabPointerId = null;
+					}
+					return;
+				}
+				// 长按已成立但还没真的移动：等首次位移超过阈值再升级成拖拽（此刻才记录偏移、捕获指针）
+				if (distance <= NODE_CONFIG_FAB_CLICK_MOVE_PX) return;
+				startNodeConfigFabDrag(fab, nodeConfigFabStartX, nodeConfigFabStartY);
+			}
+
+			// 位移超过 4px 才算「真的移动过」：只有这时才固化 inline 定位、加放大态、吞 click、开始跟手
+			if (!nodeConfigFabMoved) {
+				if (distance <= NODE_CONFIG_FAB_CLICK_MOVE_PX) return;
+				nodeConfigFabMoved = true;
+				nodeConfigFabSuppressClick = true;
+				// 真的要拖了 → 先收起菜单，否则菜单会跟着手指一起抖
+				closeHelpMenu();
+				// 首次真正拖动的这一刻才把 right/bottom 定位固化成 inline left/top：
+				// 否则 right/bottom 会和拖拽坐标打架；纯点击不走到这里，CSS 定位保持原样
+				setNodeConfigFabPosition(wrap, nodeConfigFabBaseLeft, nodeConfigFabBaseTop);
+				wrap.classList.add('is-dragging');
+			}
+
+			event.preventDefault();
+			setNodeConfigFabPosition(wrap, event.clientX - nodeConfigFabOffsetX, event.clientY - nodeConfigFabOffsetY);
+		}
+
+		function handleNodeConfigFabPointerEnd(event) {
+			if (nodeConfigFabPointerId === null && !nodeConfigFabDragging) return;
+			if (event && typeof event.pointerId === 'number' && nodeConfigFabPointerId !== null &&
+				event.pointerId !== nodeConfigFabPointerId) {
+				return;
+			}
+
+			cancelNodeConfigFabLongPress();
+
+			const fab = getHelpFabButton();
+			const wrap = getHelpFabWrap();
+			const wasMoved = nodeConfigFabMoved;
+			const pointerId = nodeConfigFabPointerId;
+
+			nodeConfigFabDragging = false;
+			nodeConfigFabMoved = false;
+			nodeConfigFabLongPressFired = false;
+			nodeConfigFabPointerId = null;
+
+			// is-dragging 挂在 wrap 上；指针捕获仍在按钮上（指针是按钮捕获的）
+			if (wrap) wrap.classList.remove('is-dragging');
+			if (fab && pointerId !== null) {
+				try {
+					if (fab.hasPointerCapture && fab.hasPointerCapture(pointerId)) {
+						fab.releasePointerCapture(pointerId);
+					}
+				} catch (error) {
+					console.warn('[节点配置向导] 浮动入口释放指针捕获失败:', error);
+				}
+			}
+
+			// 只有真的移动过才持久化：普通点击、触摸长按后原地松手都当作"什么都没发生"
+			// （长按未移动时 inline left/top 始终为空，本来也没有位置可存）
+			if (wrap && wasMoved) saveNodeConfigFabPosition(wrap);
+		}
+
+		// 越界自愈时给 wrap 临时挂上 .is-snapping，让 left/top 的变化走 240ms 过渡（不瞬移）
+		function startNodeConfigFabSnap(wrap) {
+			if (!wrap) return;
+			wrap.classList.add('is-snapping');
+			if (nodeConfigFabSnapTimer !== null) window.clearTimeout(nodeConfigFabSnapTimer);
+			nodeConfigFabSnapTimer = window.setTimeout(function () {
+				nodeConfigFabSnapTimer = null;
+				wrap.classList.remove('is-snapping');
+			}, NODE_CONFIG_FAB_SNAP_MS + 80);
+		}
+
+		// 把浮动入口钳回可视区。窗口缩放 / 转屏 / visualViewport 变化 / bfcache 恢复都统一走这里：
+		// 1) 记住过位置 → 按比例换算到新视口（换屏后等比落回原位）
+		// 2) 与可视区交集不足自身 50% → 240ms 滑回默认右下角，并 warn 一次（否则按钮永远消失，没人能排查）
+		// 3) 其余情况至少保证完整落在安全边距内
+		function clampFabToViewport() {
+			const wrap = getHelpFabWrap();
+			if (!wrap) return;
+			// display:none 时量不到尺寸，必须等 .show 之后；拖拽中不抢位置
+			if (!wrap.classList.contains('show') || nodeConfigFabDragging) return;
+			const size = getNodeConfigFabSize(wrap);
+			if (!size.width || !size.height) return;
+
+			const viewport = getNodeConfigFabViewport();
+			const margin = getNodeConfigFabSafeMargin();
+			const bounds = getNodeConfigFabBounds(viewport, size, margin);
+			// 还没被真正拖过 → 仍是 CSS 的 right/bottom 定位，跟着视口走，不要固化成 inline
+			const hasInlinePosition = !!(wrap.style.left || wrap.style.top);
+
+			let targetLeft = wrap.offsetLeft;
+			let targetTop = wrap.offsetTop;
+
+			if (hasInlinePosition) {
+				const saved = readNodeConfigFabPosition();
+				if (saved) {
+					targetLeft = saved.rx * Math.max(1, viewport.width - size.width);
+					targetTop = saved.ry * Math.max(1, viewport.height - size.height);
+				}
+			}
+
+			const selfHeal = getNodeConfigFabVisibleRatio(wrap, viewport) < 0.5;
+			if (selfHeal) {
+				targetLeft = bounds.maxLeft;
+				targetTop = bounds.maxTop;
+			}
+
+			const nextLeft = Math.min(Math.max(targetLeft, bounds.minLeft), bounds.maxLeft);
+			const nextTop = Math.min(Math.max(targetTop, bounds.minTop), bounds.maxTop);
+
+			if (selfHeal) {
+				startNodeConfigFabSnap(wrap);
+				setNodeConfigFabPosition(wrap, nextLeft, nextTop);
+				saveNodeConfigFabPosition(wrap);
+				if (!nodeConfigFabClampWarned) {
+					nodeConfigFabClampWarned = true;
+					console.warn('[节点配置向导] 浮动入口被视口变化挤出可视区，已自动收回右下角');
+				}
+				return;
+			}
+
+			// 用 CSS 定位且本来就落在安全区内的，保持 right/bottom，不要变成 inline
+			if (!hasInlinePosition &&
+				Math.abs(nextLeft - targetLeft) < 0.5 && Math.abs(nextTop - targetTop) < 0.5) {
+				return;
+			}
+
+			setNodeConfigFabPosition(wrap, nextLeft, nextTop);
+		}
+
+		// 视口变化可能一秒内触发几十次，统一 120ms 防抖后再算
+		function scheduleNodeConfigFabClamp() {
+			if (nodeConfigFabResizeTimer !== null) window.clearTimeout(nodeConfigFabResizeTimer);
+			nodeConfigFabResizeTimer = window.setTimeout(function () {
+				nodeConfigFabResizeTimer = null;
+				clampFabToViewport();
+				syncNodeConfigBodyFade();
+			}, 120);
+		}
+
+		function bindNodeConfigFab() {
+			const fab = getHelpFabButton();
+			if (!fab || nodeConfigFabBound) return;
+			nodeConfigFabBound = true;
+			bindHelpEntries();
+
+			fab.addEventListener('click', function (event) {
+				if (nodeConfigFabSuppressClick) {
+					nodeConfigFabSuppressClick = false;
+					event.preventDefault();
+					event.stopImmediatePropagation();
+					return;
+				}
+				// 点击按钮只切换菜单，不再直接打开向导弹窗
+				toggleHelpMenu();
+			});
+
+			// 长按不要弹系统右键菜单
+			fab.addEventListener('contextmenu', function (event) {
+				event.preventDefault();
+			});
+
+			fab.addEventListener('pointerdown', function (event) {
+				const isTouchLike = event.pointerType === 'touch' || event.pointerType === 'pen';
+				// 鼠标只认左键；中键 / 右键不参与拖拽
+				if (!isTouchLike && event.button !== 0) return;
+
+				nodeConfigFabPointerId = event.pointerId;
+				nodeConfigFabStartX = event.clientX;
+				nodeConfigFabStartY = event.clientY;
+				// 每次新交互都重置，防止上一次 pointercancel 把标志留成 true
+				nodeConfigFabSuppressClick = false;
+				nodeConfigFabMoved = false;
+				nodeConfigFabLongPressFired = false;
+				cancelNodeConfigFabLongPress();
+
+				// 鼠标：按下即进入拖拽，不需要等待（用户是「拖窗口」的直觉，不是长按）
+				if (!isTouchLike) {
+					const wrap = getHelpFabWrap();
+					if (wrap) wrap.classList.remove('is-dragging');
+					startNodeConfigFabDrag(fab, event.clientX, event.clientY);
+					return;
+				}
+
+				// 触摸 / 笔：保留长按进入拖拽，阈值 250ms；长按未成立前位移 > 8px 视为滚动
+				nodeConfigFabLongPressTimer = window.setTimeout(function () {
+					nodeConfigFabLongPressTimer = null;
+					nodeConfigFabLongPressFired = true;
+					// 长按成立只做"解锁"：不固化位置、不加 is-dragging（等首次真实移动再做），
+					// 但立刻吞掉随后的 click —— 长按后原地松手不该展开菜单
+					nodeConfigFabSuppressClick = true;
+				}, NODE_CONFIG_FAB_LONG_PRESS_MS);
+			});
+
+			window.addEventListener('pointermove', handleNodeConfigFabPointerMove);
+			window.addEventListener('pointerup', handleNodeConfigFabPointerEnd);
+			window.addEventListener('pointercancel', handleNodeConfigFabPointerEnd);
+			// 视口相关事件全部收口到同一套钳制逻辑，避免只监听 resize 时漏掉转屏与 bfcache 恢复
+			window.addEventListener('resize', scheduleNodeConfigFabClamp);
+			window.addEventListener('orientationchange', scheduleNodeConfigFabClamp);
+			window.addEventListener('pageshow', scheduleNodeConfigFabClamp);
+			if (window.visualViewport) {
+				window.visualViewport.addEventListener('resize', scheduleNodeConfigFabClamp);
+			}
+		}
+
+		function showHelpFab() {
+			const wrap = getHelpFabWrap();
+			if (!wrap) return;
+			bindNodeConfigFab();
+			syncHelpEntries();
+			wrap.classList.add('show');
+			// 必须在 .show 之后：display:none 时量不到尺寸
+			applySavedNodeConfigFabPosition();
+			clampFabToViewport();
+		}
+
+		// ---------- 展开菜单：一个入口，两条去路 ----------
+		// 幂等：菜单只在 wrap 已经 .show 的前提下才允许展开
+		function setHelpMenuOpen(open) {
+			const wrap = getHelpFabWrap();
+			const btn = getHelpFabButton();
+			const next = !!open && !!wrap && wrap.classList.contains('show');
+			helpMenuOpen = next;
+			if (wrap) wrap.classList.toggle('is-open', next);
+			if (btn) btn.setAttribute('aria-expanded', String(next));
+		}
+
+		function toggleHelpMenu() {
+			setHelpMenuOpen(!helpMenuOpen);
+		}
+
+		function closeHelpMenu() {
+			setHelpMenuOpen(false);
+		}
+
+		// 数据未就绪时点菜单项 = 触发重试，而不是打开一个空弹窗（所以用 aria-disabled 而不是 disabled）
+		function handleHelpWizardEntry() {
+			if (!nodeConfigData) {
+				closeHelpMenu();
+				startNodeConfigLoad(0);
+				showToast('节点配置数据还在拉取，稍等片刻', 'info');
+				return;
+			}
+			closeHelpMenu();
+			openNodeConfigWizard();
+		}
+
+		// 无论数据是否就绪都开窗：让用户看见弹窗里的真实状态（列表 / 骨架 / 带「重试」的失败态），
+		// 而不是「点了没反应、只在角落弹一句 toast」。具体渲染什么由 openFaq() 内部三个分支决定。
+		function handleHelpFaqEntry() {
+			closeHelpMenu();
+			openFaq();
+		}
+
+		function bindHelpEntries() {
+			if (helpEntriesBound) return;
+			helpEntriesBound = true;
+
+			const wizardEntry = document.getElementById('helpWizardEntry');
+			if (wizardEntry) wizardEntry.addEventListener('click', handleHelpWizardEntry);
+			const faqEntry = document.getElementById('helpFaqEntry');
+			if (faqEntry) faqEntry.addEventListener('click', handleHelpFaqEntry);
+
+			// 点入口之外的地方收起菜单（只绑一次；wrap 内部的点击一律放过）
+			if (!helpOutsideClickBound) {
+				helpOutsideClickBound = true;
+				document.addEventListener('click', function (event) {
+					if (!helpMenuOpen) return;
+					const wrap = getHelpFabWrap();
+					if (wrap && wrap.contains(event.target)) return;
+					closeHelpMenu();
+				});
+			}
+		}
+
+		// 菜单项的「可用 / 加载中 / 拉取失败」状态：两份数据互不阻塞，任一就绪即可叫出入口
+		function syncHelpEntries() {
+			const wizardEntry = document.getElementById('helpWizardEntry');
+			if (wizardEntry) {
+				const ready = !!nodeConfigData;
+				wizardEntry.setAttribute('aria-disabled', ready ? 'false' : 'true');
+				const wizardSub = document.getElementById('helpWizardEntrySub');
+				if (wizardSub) {
+					wizardSub.textContent = ready
+						? '回答 2–3 问匹配模板'
+						: (nodeConfigLoadFailed ? '拉取失败 · 点击重试' : '正在加载…');
+				}
+			}
+
+			const faqEntry = document.getElementById('helpFaqEntry');
+			if (faqEntry) {
+				const ready = !!faqData;
+				faqEntry.setAttribute('aria-disabled', ready ? 'false' : 'true');
+				const faqSub = document.getElementById('helpFaqEntrySub');
+				if (faqSub) {
+					faqSub.textContent = ready
+						? '按标签定位问题'
+						: (faqLoadFailed ? '拉取失败 · 点击重试' : '正在加载…');
+				}
+			}
+		}
+
+		// 头部一行标题 + 一行副标题：提问态 / 结果态文案不同，统一从这里改
+		function setNodeConfigWizardHeader(title, subtitle) {
+			const titleEl = document.getElementById('ncfgTitle');
+			if (titleEl) titleEl.textContent = title;
+			const subtitleEl = document.getElementById('ncfgSubtitle');
+			if (subtitleEl) subtitleEl.textContent = subtitle;
+		}
+
+		function setNodeConfigResultCount(value) {
+			const countEl = document.getElementById('ncfgResultCount');
+			if (!countEl) return;
+			countEl.textContent = (value === undefined || value === null) ? '' : String(value);
+		}
+
+		// 进度条按「实际可见问题数」推进：Pages 是 2 问，Workers + 自定义域才是 3 问，
+		// 不会出现永远走不到的第三步
+		function updateNodeConfigProgress() {
+			const bar = document.getElementById('ncfgProgress');
+			if (!bar) return;
+			const needGrpc = nodeConfigAnswers.deploy === 'workers' && nodeConfigAnswers.customDomain;
+			const total = needGrpc ? 3 : 2;
+			let done = 0;
+			if (nodeConfigAnswers.deploy) done = 1;
+			if (nodeConfigAnswers.deploy && nodeConfigAnswers.customDomain) done = needGrpc ? 3 : 2;
+			bar.style.width = Math.max(18, Math.round(done / total * 100)) + '%';
+		}
+
+		// 正文可滚动时底部渐隐：提示下面还有内容，避免"列表被切了一半"的错觉
+		function syncNodeConfigBodyFade() {
+			['ncfgQuestionPanel', 'ncfgResultPanel'].forEach(function (id) {
+				const panel = document.getElementById(id);
+				if (!panel || panel.style.display === 'none') return;
+				const canScroll = panel.scrollHeight - panel.clientHeight - panel.scrollTop > 8;
+				panel.classList.toggle('can-scroll', canScroll);
+			});
+		}
+
+		let nodeConfigPanelScrollBound = false;
+
+		function bindNodeConfigPanelScroll() {
+			if (nodeConfigPanelScrollBound) return;
+			nodeConfigPanelScrollBound = true;
+			['ncfgQuestionPanel', 'ncfgResultPanel'].forEach(function (id) {
+				const panel = document.getElementById(id);
+				if (panel) panel.addEventListener('scroll', syncNodeConfigBodyFade);
+			});
+		}
+
+		function openNodeConfigWizard() {
+			const modal = document.getElementById('nodeConfigWizardModal');
+			if (!modal) return;
+			resetNodeConfigWizard();
+			modal.classList.add('show');
+			bindNodeConfigPanelScroll();
+			// 入口按钮的 aria-expanded 现在表示「菜单是否展开」，由 helpMenu 系列函数维护，这里不再改
+			updateNodeConfigProgress();
+			syncNodeConfigBodyFade();
+		}
+
+		function closeNodeConfigWizard(event) {
+			if (event && event.target && event.target.id !== 'nodeConfigWizardModal') return;
+			const modal = document.getElementById('nodeConfigWizardModal');
+			if (modal) modal.classList.remove('show');
+			closeNodeConfigConfirm();
+		}
+
+		function resetNodeConfigWizard() {
+			nodeConfigAnswers = { deploy: '', customDomain: false, grpc: false };
+			nodeConfigPendingTemplateId = null;
+
+			document.querySelectorAll('input[name="ncfgDeploy"]').forEach(function (radio) { radio.checked = false; });
+			const customDomainInput = document.getElementById('ncfgCustomDomain');
+			if (customDomainInput) customDomainInput.checked = false;
+			const grpcInput = document.getElementById('ncfgGrpc');
+			if (grpcInput) grpcInput.checked = false;
+
+			syncNodeConfigOptionStyles();
+
+			// Q3 用 grid-template-rows 0fr → 1fr 控制显隐，靠类名而不是 display
+			const grpcQuestion = document.getElementById('ncfgGrpcQuestion');
+			if (grpcQuestion) grpcQuestion.classList.remove('is-shown');
+
+			// 正文容器是 display:grid（靠 gap 控间距），显隐必须写 grid，写成 block 会让间距全部失效
+			const questionPanel = document.getElementById('ncfgQuestionPanel');
+			if (questionPanel) questionPanel.style.display = 'grid';
+			const resultPanel = document.getElementById('ncfgResultPanel');
+			if (resultPanel) resultPanel.style.display = 'none';
+			const foot = document.getElementById('ncfgFoot');
+			if (foot) foot.style.display = 'flex';
+
+			setNodeConfigWizardHeader('节点配置向导', '回答几个问题，帮你从当前可用的模板里挑一个。');
+			setNodeConfigResultCount('');
+			setNodeConfigStatus('idle', '');
+			renderNodeConfigTemplateList([], true);
+			updateNodeConfigProgress();
+			syncNodeConfigBodyFade();
+
+			const submitBtn = document.getElementById('ncfgSubmitBtn');
+			if (submitBtn) {
+				submitBtn.disabled = true;
+				submitBtn.textContent = '匹配节点配置模板';
+			}
+		}
+
+		// 勾选态改由 aria-checked / aria-pressed 驱动（旧版是 .is-checked 类），
+		// 这里统一按原生控件的 checked 值回写属性，样式表就能自动生效
+		function syncNodeConfigOptionStyles() {
+			document.querySelectorAll('.nw-choice').forEach(function (choice) {
+				const input = choice.querySelector('input[name="ncfgDeploy"]');
+				choice.setAttribute('aria-checked', String(!!(input && input.checked)));
+			});
+
+			document.querySelectorAll('.nw-seg').forEach(function (seg) {
+				const group = seg.getAttribute('data-seg');
+				const input = document.getElementById(group === 'grpc' ? 'ncfgGrpc' : 'ncfgCustomDomain');
+				const value = (input && input.checked) ? '1' : '0';
+				seg.querySelectorAll('.nw-seg-btn').forEach(function (btn) {
+					btn.setAttribute('aria-pressed', String(btn.getAttribute('data-val') === value));
+				});
+			});
+		}
+
+		// 分段控件不改取数逻辑：点「是 / 否」只把值写回原生 checkbox，再走既有的 onNodeConfigWizardChange
+		function setNodeConfigBooleanAnswer(field, value) {
+			const input = document.getElementById(field === 'grpc' ? 'ncfgGrpc' : 'ncfgCustomDomain');
+			if (!input) return;
+			input.checked = !!value;
+			onNodeConfigWizardChange();
+		}
+
+		// Q1 选 workers + Q2 选「是」，才会追问 Q3；其余组合 gRPC 一律为 false
+		function onNodeConfigWizardChange() {
+			const checkedDeploy = document.querySelector('input[name="ncfgDeploy"]:checked');
+			nodeConfigAnswers.deploy = checkedDeploy ? checkedDeploy.value : '';
+
+			const customDomainInput = document.getElementById('ncfgCustomDomain');
+			nodeConfigAnswers.customDomain = !!(customDomainInput && customDomainInput.checked);
+
+			const canAskGrpc = nodeConfigAnswers.deploy === 'workers' && nodeConfigAnswers.customDomain;
+			const grpcQuestion = document.getElementById('ncfgGrpcQuestion');
+			if (grpcQuestion) grpcQuestion.classList.toggle('is-shown', canAskGrpc);
+
+			const grpcInput = document.getElementById('ncfgGrpc');
+			if (!canAskGrpc && grpcInput) grpcInput.checked = false;
+			nodeConfigAnswers.grpc = !!(canAskGrpc && grpcInput && grpcInput.checked);
+
+			syncNodeConfigOptionStyles();
+			updateNodeConfigProgress();
+
+			const submitBtn = document.getElementById('ncfgSubmitBtn');
+			if (submitBtn) submitBtn.disabled = !nodeConfigAnswers.deploy;
+
+			// Q3 展开 / 收起会改变正文高度，重新判断一次是否需要底部渐隐
+			syncNodeConfigBodyFade();
+		}
+
+		// 由答案生成参与匹配的三个字段
+		function buildNodeConfigFields() {
+			const worker = nodeConfigAnswers.deploy === 'workers';
+			const customDomain = !!nodeConfigAnswers.customDomain;
+			const grpc = worker && customDomain && !!nodeConfigAnswers.grpc;
+			return { Worker: worker, '自定义域': customDomain, 'gRPC': grpc };
+		}
+
+		function escapeNodeConfigText(value) {
+			return String(value === undefined || value === null ? '' : value)
+				.replace(/&/g, '&amp;')
+				.replace(/</g, '&lt;')
+				.replace(/>/g, '&gt;')
+				.replace(/"/g, '&quot;')
+				.replace(/'/g, '&#39;');
+		}
+
+		// 必要条件里的每个字段都必须与生成字段严格相等；没出现在必要条件里的字段视为不限制
+		function matchNodeConfigTemplates(fields) {
+			const templates = (nodeConfigData && Array.isArray(nodeConfigData['节点配置模板'])) ? nodeConfigData['节点配置模板'] : [];
+			const conditions = (nodeConfigData && Array.isArray(nodeConfigData['节点配置条件'])) ? nodeConfigData['节点配置条件'] : [];
+			const matchedIds = new Set();
+
+			conditions.forEach(function (condition) {
+				const need = condition && condition['必要条件'];
+				if (!need || typeof need !== 'object') return;
+				const keys = Object.keys(need);
+				if (!keys.length) return;
+
+				const satisfied = keys.every(function (key) {
+					return Object.prototype.hasOwnProperty.call(fields, key) && fields[key] === need[key];
+				});
+				if (!satisfied) return;
+
+				const ids = Array.isArray(condition['适配节点配置id']) ? condition['适配节点配置id'] : [];
+				ids.forEach(function (id) { matchedIds.add(String(id)); });
+			});
+
+			return templates.filter(function (template) {
+				return !!template && matchedIds.has(String(template.id));
+			});
+		}
+
+		function findNodeConfigTemplate(id) {
+			const templates = (nodeConfigData && Array.isArray(nodeConfigData['节点配置模板'])) ? nodeConfigData['节点配置模板'] : [];
+			return templates.find(function (template) {
+				return !!template && String(template.id) === String(id);
+			}) || null;
+		}
+
+		// 返回该模板命中的第一个门控（即当前版本不满足）或 null（全部满足）
+		function getNodeConfigTemplateBlock(template) {
+			if (!template) return null;
+			const config = template.config;
+			for (let i = 0; i < NODE_CONFIG_FEATURE_GATES.length; i++) {
+				const gate = NODE_CONFIG_FEATURE_GATES[i];
+				if (!gate.isUsed(config)) continue;
+				if (!gate.isEnabled()) return gate;
+			}
+			return null;
+		}
+
+		// 拆成 { visible, blocked }；blocked 不要静默丢弃，状态栏要提示"已隐藏 N 个…"
+		function splitNodeConfigTemplatesByVersion(list) {
+			const visible = [];
+			const blocked = [];
+			(list || []).forEach(function (template) {
+				if (getNodeConfigTemplateBlock(template)) {
+					blocked.push(template);
+				} else {
+					visible.push(template);
+				}
+			});
+			return { visible: visible, blocked: blocked };
+		}
+
+		// 收集该模板命中的全部门控标签（不短路）：判定只看第一个，但文案要把原因说全，
+		// 否则用户为 ALPN 升级到 ALPN 下限之后仍看不到模板，却没人预告它还依赖 xmux
+		function collectNodeConfigBlockedGateLabels(template) {
+			const labels = [];
+			if (!template) return labels;
+			const config = template.config;
+			for (let i = 0; i < NODE_CONFIG_FEATURE_GATES.length; i++) {
+				const gate = NODE_CONFIG_FEATURE_GATES[i];
+				if (!gate.isUsed(config)) continue;
+				if (gate.isEnabled()) continue;
+				if (labels.indexOf(gate.label) === -1) labels.push(gate.label);
+			}
+			return labels;
+		}
+
+		// 被拦下的模板归因到门控标签（去重、按首次出现保序），用于拼状态栏文案
+		function describeNodeConfigBlockedGates(blockedList) {
+			const labels = [];
+			(blockedList || []).forEach(function (template) {
+				collectNodeConfigBlockedGateLabels(template).forEach(function (label) {
+					if (labels.indexOf(label) === -1) labels.push(label);
+				});
+			});
+			return labels.length ? labels.join('、') : '未知功能';
+		}
+
+		// 版本号文本与"当前 Worker 版本"提示；版本号拿不到时也要说清楚，别让用户以为数据坏了
+		function hasNodeConfigVersion() {
+			return cachedCurrentVersionNumber > 0 && !!cachedCurrentVersionFullText;
+		}
+
+		function getNodeConfigVersionLabel() {
+			return hasNodeConfigVersion() ? ('v2.1.' + cachedCurrentVersionFullText) : '';
+		}
+
+		// 部分模板被隐藏时的说明（拼在"匹配到 N 个"后面）
+		function buildNodeConfigBlockedNotice(blockedList) {
+			const count = (blockedList || []).length;
+			if (!count) return '';
+			const labels = describeNodeConfigBlockedGates(blockedList);
+			if (hasNodeConfigVersion()) {
+				return '另有 ' + count + ' 个模板因当前版本 ' + getNodeConfigVersionLabel() + ' 不支持「' + labels + '」已隐藏';
+			}
+			return '另有 ' + count + ' 个模板已隐藏：未能获取到当前 Worker 版本号，无法确认它是否支持「' + labels + '」';
+		}
+
+		// 全部模板都被版本门控拦下时的说明（给 is-empty 状态用）
+		function buildNodeConfigAllBlockedNotice(blockedList) {
+			const labels = describeNodeConfigBlockedGates(blockedList);
+			if (hasNodeConfigVersion()) {
+				return '满足条件的模板都依赖当前版本 ' + getNodeConfigVersionLabel() + ' 尚未支持的功能（' + labels +
+					'），可升级 Worker 后重试。';
+			}
+			return '满足条件的模板都依赖「' + labels + '」，但没能获取到当前 Worker 版本号，无法确认是否支持；' +
+				'可先刷新页面重试，或升级 Worker 后再来。';
+		}
+
+		// 状态条图标（loading 用旋转圈，其余用内联 SVG）
+		const NODE_CONFIG_STATUS_ICONS = {
+			ready: '<path d="M20 6L9 17l-5-5"></path>',
+			empty: '<circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path>',
+			error: '<path d="M12 3.5l8.5 15h-17z"></path><path d="M12 9.5v4.5M12 17h.01"></path>'
+		};
+
+		// 状态条四态：loading / ready（绿色 is-ok）/ empty / error；kind 为 idle 或文案为空时整条隐藏
+		function setNodeConfigStatus(kind, text) {
+			const status = document.getElementById('ncfgStatus');
+			if (!status) return;
+			if (!kind || kind === 'idle' || !text) {
+				status.className = 'nw-status';
+				status.innerHTML = '';
+				return;
+			}
+			// ready 在样式表里叫 is-ok，其余与 kind 同名
+			status.className = 'nw-status is-' + (kind === 'ready' ? 'ok' : kind);
+			const icon = (kind === 'loading')
+				? '<span class="nw-spin nw-spin-brand" aria-hidden="true"></span>'
+				: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">' +
+				(NODE_CONFIG_STATUS_ICONS[kind] || NODE_CONFIG_STATUS_ICONS.empty) + '</svg>';
+			status.innerHTML = icon + '<span>' + escapeNodeConfigText(text) + '</span>';
+		}
+
+		function showNodeConfigResultPanel(title) {
+			const questionPanel = document.getElementById('ncfgQuestionPanel');
+			if (questionPanel) questionPanel.style.display = 'none';
+			// 结果区同样是 display:grid（靠 gap 控间距），写成 block 会让状态条和列表贴死
+			const resultPanel = document.getElementById('ncfgResultPanel');
+			if (resultPanel) resultPanel.style.display = 'grid';
+			const titleEl = document.getElementById('ncfgResultTitle');
+			if (titleEl) titleEl.textContent = title;
+			// 结果态不要底部操作栏，只保留右上角的「返回修改」
+			const foot = document.getElementById('ncfgFoot');
+			if (foot) foot.style.display = 'none';
+			setNodeConfigWizardHeader('节点配置向导', '正在按你的答案筛模板。');
+		}
+
+		function backToNodeConfigQuestions() {
+			const questionPanel = document.getElementById('ncfgQuestionPanel');
+			if (questionPanel) questionPanel.style.display = 'grid';
+			const resultPanel = document.getElementById('ncfgResultPanel');
+			if (resultPanel) resultPanel.style.display = 'none';
+			const foot = document.getElementById('ncfgFoot');
+			if (foot) foot.style.display = 'flex';
+
+			setNodeConfigWizardHeader('节点配置向导', '回答几个问题，帮你从当前可用的模板里挑一个。');
+			updateNodeConfigProgress();
+
+			const submitBtn = document.getElementById('ncfgSubmitBtn');
+			if (submitBtn) {
+				submitBtn.disabled = !nodeConfigAnswers.deploy;
+				submitBtn.textContent = '匹配节点配置模板';
+			}
+			syncNodeConfigBodyFade();
+		}
+
+		// 主观评分的四个维度：顺序固定，模板缺项时也不会串列
+		const NODE_CONFIG_SCORE_DIMS = ['速度', '稳定', '兼容', '安全'];
+
+		function clampNodeConfigScore(value) {
+			return Math.min(5, Math.max(0, value));
+		}
+
+		// 兼容两种数据：现在是对象 {速度,稳定,兼容,安全}；历史数据可能还是单个数字
+		function readNodeConfigTemplateScore(template) {
+			const raw = template ? template['主观评分'] : null;
+
+			if (typeof raw === 'number' && Number.isFinite(raw)) {
+				return { overall: clampNodeConfigScore(raw), dims: null };
+			}
+
+			if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+				return { overall: null, dims: null };
+			}
+
+			// 先挡掉 null / 空串，否则 Number() 会把它当成 0 算进综合分
+			const dims = NODE_CONFIG_SCORE_DIMS.map(function (key) {
+				const rawValue = raw[key];
+				if (rawValue === null || rawValue === undefined || rawValue === '') return null;
+				const value = Number(rawValue);
+				return Number.isFinite(value) ? clampNodeConfigScore(value) : null;
+			});
+			const present = dims.filter(function (value) { return value !== null; });
+			const sum = present.reduce(function (total, value) { return total + value; }, 0);
+
+			// 四个维度一个都没有：当作无效数据，别渲染出「四项全 — + 综合 —」的空壳
+			if (!present.length) return { overall: null, dims: null };
+
+			return {
+				overall: Math.round(sum / present.length * 10) / 10,
+				dims: dims
+			};
+		}
+
+		// 分档配色：>=4 绿 / >=3 琥珀 / <3 红；缺失维度单列一档
+		function getNodeConfigScoreLevel(value) {
+			if (value === null) return 'na';
+			if (value >= 4) return 'hi';
+			if (value >= 3) return 'mid';
+			return 'lo';
+		}
+
+		function formatNodeConfigScore(value) {
+			return value === null ? '—' : String(value).replace(/\\.0$/, '');
+		}
+
+		// 按综合评分降序，同分按 id 升序；不修改入参顺序
+		function sortNodeConfigTemplatesByScore(list) {
+			const source = Array.isArray(list) ? list : [];
+			return source.slice().sort(function (a, b) {
+				const scoreA = readNodeConfigTemplateScore(a).overall;
+				const scoreB = readNodeConfigTemplateScore(b).overall;
+				return (scoreB === null ? 0 : scoreB) - (scoreA === null ? 0 : scoreA) ||
+					(Number(a && a.id) - Number(b && b.id));
+			});
+		}
+
+		// 四项条 + 右侧综合分。卡片本体是 <button>，内部只能用 phrasing content（span/i/em/b）
+		function buildNodeConfigScoreHtml(template) {
+			const data = readNodeConfigTemplateScore(template);
+			const overallText = data.overall === null ? '—' : data.overall.toFixed(1);
+
+			// 旧数据只有单个分数：不画四项，只给综合分，避免伪造维度
+			if (!data.dims) {
+				if (data.overall === null) return '';
+				return '<span class="nw-rating is-solo">' +
+					'<span class="nw-rating-overall"><i>综合</i><b>' +
+					escapeNodeConfigText(overallText) + '</b></span>' +
+					'</span>';
+			}
+
+			const dimsHtml = NODE_CONFIG_SCORE_DIMS.map(function (key, index) {
+				const value = data.dims[index];
+				const percent = value === null ? 0 : value / 5 * 100;
+				return '<span class="nw-dim" data-lv="' + getNodeConfigScoreLevel(value) + '">' +
+					'<i>' + key + '</i>' +
+					'<span class="nw-dim-track" aria-hidden="true">' +
+					'<b style="width:' + (Math.round(percent * 10) / 10) + '%"></b></span>' +
+					'<em>' + escapeNodeConfigText(formatNodeConfigScore(value)) + '</em>' +
+					'</span>';
+			}).join('');
+
+			return '<span class="nw-rating">' +
+				'<span class="nw-rating-dims">' + dimsHtml + '</span>' +
+				'<span class="nw-rating-overall"><i>综合</i><b>' +
+				escapeNodeConfigText(overallText) + '</b></span>' +
+				'</span>';
+		}
+
+		function renderNodeConfigTemplateList(list, loading) {
+			const box = document.getElementById('ncfgTemplateList');
+			if (!box) return;
+
+			if (loading) {
+				box.innerHTML = '';
+				return;
+			}
+
+			const templates = Array.isArray(list) ? list : [];
+			box.innerHTML = templates.map(function (template) {
+				const name = escapeNodeConfigText(template.name || ('模板 ' + template.id));
+				const desc = escapeNodeConfigText(template['特点描述'] || '');
+				const tags = Array.isArray(template['标签']) ? template['标签'] : [];
+				const tagHtml = tags.map(function (tag) {
+					return '<span class="nw-tag">' + escapeNodeConfigText(tag) + '</span>';
+				}).join('');
+				const scoreHtml = buildNodeConfigScoreHtml(template);
+
+				return '<button type="button" class="nw-tpl" data-template-id="' +
+					escapeNodeConfigText(template.id) + '" onclick="requestNodeConfigSwitch(this.dataset.templateId)">' +
+					'<span class="nw-tpl-top">' +
+					'<span class="nw-tpl-name">' + name + '</span>' +
+					'<span class="nw-tpl-id">#' + escapeNodeConfigText(template.id) + '</span>' +
+					'</span>' +
+					scoreHtml +
+					(desc ? '<span class="nw-tpl-desc">' + desc + '</span>' : '') +
+					(tagHtml ? '<span class="nw-tags">' + tagHtml + '</span>' : '') +
+					'<span class="nw-go" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' +
+					'<path d="M9 6l6 6-6 6"></path></svg></span>' +
+					'</button>';
+			}).join('');
+
+			// 列表内容变了，重新判断一次是否需要底部渐隐
+			syncNodeConfigBodyFade();
+		}
+
+		// 加载态骨架屏：替代一片空白，避免结果区高度忽然跳变
+		function renderNodeConfigSkeleton() {
+			const box = document.getElementById('ncfgTemplateList');
+			if (!box) return;
+			box.innerHTML = '<div class="nw-skel">' +
+				'<div class="nw-skel-card"><div class="nw-sk nw-sk-62"></div>' +
+				'<div class="nw-sk nw-sk-32"></div><div class="nw-sk nw-sk-90"></div></div>' +
+				'<div class="nw-skel-card"><div class="nw-sk nw-sk-48"></div>' +
+				'<div class="nw-sk nw-sk-32"></div><div class="nw-sk nw-sk-78"></div></div>' +
+				'</div>';
+			syncNodeConfigBodyFade();
+		}
+
+		// 空 / 错状态：居中图标 + 说明 + 两个可执行的出口，不让弹窗停在死状态
+		function renderNodeConfigRetry(kind, title, desc) {
+			const box = document.getElementById('ncfgTemplateList');
+			if (!box) return;
+			const isError = kind === 'error';
+			const icon = isError
+				? '<path d="M12 3.5l8.5 15h-17z"></path><path d="M12 9.5v4.5M12 17h.01"></path>'
+				: '<circle cx="12" cy="12" r="9"></circle><path d="M8 15.5c1.2-1.6 6.8-1.6 8 0"></path>' +
+				'<path d="M9 9.5h.01M15 9.5h.01"></path>';
+			const secondaryLabel = isError ? '关闭' : '返回修改';
+			const secondaryAction = isError ? 'closeNodeConfigWizard()' : 'backToNodeConfigQuestions()';
+			const primaryLabel = isError ? '重新加载' : '重新匹配';
+
+			box.innerHTML = '<div class="nw-empty">' +
+				'<span class="nw-empty-ic' + (isError ? ' is-err' : '') + '" aria-hidden="true">' +
+				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' + icon + '</svg></span>' +
+				'<h5>' + escapeNodeConfigText(title) + '</h5>' +
+				'<p>' + escapeNodeConfigText(desc) + '</p>' +
+				'<div class="nw-empty-actions">' +
+				'<button type="button" class="nw-btn nw-btn-ghost nw-btn-sm" onclick="' + secondaryAction + '">' +
+				secondaryLabel + '</button>' +
+				'<button type="button" class="nw-btn nw-btn-primary nw-btn-sm" onclick="submitNodeConfigWizard()">' +
+				primaryLabel + '</button>' +
+				'</div>' +
+				'</div>';
+			syncNodeConfigBodyFade();
+		}
+
+		async function submitNodeConfigWizard() {
+			if (!nodeConfigAnswers.deploy) {
+				showToast('请先选择当前节点项目的部署方式', 'info');
+				return;
+			}
+
+			showNodeConfigResultPanel('适配的节点配置模板');
+			setNodeConfigResultCount('');
+			setNodeConfigStatus('loading', '正在匹配适配的节点配置…');
+			renderNodeConfigSkeleton();
+
+			const ok = await loadNodeConfigData();
+			if (!ok) {
+				setNodeConfigStatus('error', '节点配置数据加载失败，请检查网络后重试');
+				renderNodeConfigRetry('error', '节点配置数据加载失败',
+					'没能取到节点配置数据，请检查网络后重试；浮动入口会一直保留，不会丢。');
+				return;
+			}
+
+			const fields = buildNodeConfigFields();
+			const matched = matchNodeConfigTemplates(fields);
+
+			if (!matched.length) {
+				setNodeConfigStatus('empty', '按当前答案没有命中任何可用的节点配置模板');
+				setNodeConfigResultCount(0);
+				renderNodeConfigRetry('empty', '没有匹配到模板',
+					'按当前答案没有命中任何模板。试试换部署方式，或关掉 gRPC 再匹配一次。');
+				return;
+			}
+
+			// 版本号决定模板能不能用：等它到手（或超时）再过滤，避免版本号未到时把所有模板误判成不支持
+			await waitNodeConfigVersionReady();
+			const split = splitNodeConfigTemplatesByVersion(matched);
+
+			if (!split.visible.length) {
+				setNodeConfigStatus('empty', buildNodeConfigAllBlockedNotice(split.blocked));
+				setNodeConfigResultCount(0);
+				renderNodeConfigRetry('empty', '没有可用的模板',
+					'满足条件的模板都被当前版本的功能门控挡住了，可先升级 Worker 再回来匹配。');
+				return;
+			}
+
+			let statusText = '已为你匹配到 ' + split.visible.length + ' 个适配的节点配置模板';
+			const blockedNotice = buildNodeConfigBlockedNotice(split.blocked);
+			if (blockedNotice) statusText += '；' + blockedNotice;
+			setNodeConfigStatus('ready', statusText);
+			setNodeConfigResultCount(split.visible.length);
+			setNodeConfigWizardHeader('节点配置向导', '点任意模板即可套用，切换前会再确认一次。');
+			renderNodeConfigTemplateList(sortNodeConfigTemplatesByScore(split.visible));
+		}
+
+		function requestNodeConfigSwitch(id) {
+			const template = findNodeConfigTemplate(id);
+			if (!template) {
+				showToast('模板不存在，请重新选择', 'error');
+				return;
+			}
+
+			// 兜底：列表已按版本过滤过，这里再挡一次，避免旧渲染结果或手动调用绕过门控
+			const blockedGate = getNodeConfigTemplateBlock(template);
+			if (blockedGate) {
+				showToast('当前版本不支持该模板用到的「' + blockedGate.label + '」功能，请先升级 Worker', 'error');
+				return;
+			}
+
+			nodeConfigPendingTemplateId = id;
+
+			// 确认框不再用一句红字，而是把目标模板单独拎成一块卡片：名称 + ID + 四维评分，重名也不会选错
+			const nameEl = document.getElementById('ncfgConfirmName');
+			if (nameEl) nameEl.textContent = template.name || ('模板 ' + template.id);
+			const idEl = document.getElementById('ncfgConfirmId');
+			if (idEl) idEl.textContent = '#' + template.id;
+			const metaEl = document.getElementById('ncfgConfirmMeta');
+			if (metaEl) {
+				const data = readNodeConfigTemplateScore(template);
+				const tags = Array.isArray(template['标签']) ? template['标签'] : [];
+				const scoreText = data.dims
+					? NODE_CONFIG_SCORE_DIMS.map(function (key, index) {
+						return key + ' ' + formatNodeConfigScore(data.dims[index]);
+					}).join(' · ')
+					: ('主观评分 ' + formatNodeConfigScore(data.overall));
+				metaEl.textContent = scoreText + ' · ' + tags.length + ' 项特性';
+			}
+
+			const confirmModal = document.getElementById('nodeConfigConfirmModal');
+			if (confirmModal) confirmModal.classList.add('show');
+			// 焦点默认落在「取消」：切换是可撤销操作，不该默认停在会改数据的按钮上
+			const cancelBtn = document.getElementById('ncfgConfirmCancelBtn');
+			if (cancelBtn) cancelBtn.focus();
+		}
+
+		function closeNodeConfigConfirm(event) {
+			if (event && event.target && event.target.id !== 'nodeConfigConfirmModal') return;
+			const confirmModal = document.getElementById('nodeConfigConfirmModal');
+			if (confirmModal) confirmModal.classList.remove('show');
+			nodeConfigPendingTemplateId = null;
+		}
+
+		// 判断是否为「纯对象」：数组、null、Date 等一律不算，用于决定深合并还是整体替换
+		function isPlainConfigObject(value) {
+			if (!value || typeof value !== 'object') return false;
+			if (Array.isArray(value)) return false;
+			const proto = Object.getPrototypeOf(value);
+			return proto === Object.prototype || proto === null;
+		}
+
+		// 原型污染兜底：config.json 的模板数据来自远端，极端情况下可能出现这些键
+		const NODE_CONFIG_FORBIDDEN_KEYS = ['__proto__', 'constructor', 'prototype'];
+
+		// 把模板 config 逐键落到目标 config 的顶层（confirmNodeConfigSwitch 提交前调用）
+		// - 只遍历模板的自有键：模板没有的顶层字段（UUID / HOST / HOSTS / PATH / LINK / 优选订阅生成 / 订阅转换配置 / 反代 / CF / TG / 加载时间 …）一个都不动
+		// - 普通对象递归深合并（连接复用、SS、xmux 这类），数组与标量直接替换
+		// - 值统一 JSON 深拷贝，避免把模板数据里的对象引用挂到 currentConfig（后续编辑会污染模板数据）
+		// - "" / 0 / false / null 都是有效值（如 ALPN:"" 表示显式清空），不能因为 falsy 跳过
+		function applyNodeConfigTemplateConfig(target, templateConfig) {
+			if (!isPlainConfigObject(target) || !isPlainConfigObject(templateConfig)) return target;
+
+			Object.keys(templateConfig).forEach(function (key) {
+				if (!Object.prototype.hasOwnProperty.call(templateConfig, key)) return;
+				// 危险键直接丢弃，避免通过模板数据改动对象原型
+				if (NODE_CONFIG_FORBIDDEN_KEYS.indexOf(key) !== -1) return;
+
+				const incoming = templateConfig[key];
+				// undefined 不是合法 JSON 值，直接跳过，避免 JSON.parse 抛错
+				if (incoming === undefined) return;
+
+				// 两边都是普通对象才深合并，其余情况（数组 / 标量 / 类型不一致）整体替换
+				if (isPlainConfigObject(incoming) && isPlainConfigObject(target[key])) {
+					applyNodeConfigTemplateConfig(target[key], incoming);
+					return;
+				}
+
+				target[key] = JSON.parse(JSON.stringify(incoming));
+			});
+
+			return target;
+		}
+
+		// config.json 里「节点配置模板」按单条记录存放；历史数据若是数组，则按 id 定位后替换
+		function buildNodeConfigRecord(existing, template) {
+			const nextConfigValue = JSON.parse(JSON.stringify(template.config || {}));
+
+			if (Array.isArray(existing)) {
+				const list = existing.map(function (item) {
+					return (item && typeof item === 'object') ? JSON.parse(JSON.stringify(item)) : {};
+				});
+				const hit = list.find(function (item) { return String(item.id) === String(template.id); });
+				if (hit) {
+					hit.name = template.name;
+					hit.config = nextConfigValue;
+				} else {
+					list.push({ id: template.id, name: template.name, config: nextConfigValue });
+				}
+				return list;
+			}
+
+			const base = (existing && typeof existing === 'object') ? JSON.parse(JSON.stringify(existing)) : {};
+			base.id = template.id;
+			base.name = template.name;
+			base.config = nextConfigValue;
+			return base;
+		}
+
+		async function postNodeConfigToServer(config) {
+			const response = await fetch('/admin/config.json', {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					'Cache-Control': 'no-cache, no-store, must-revalidate',
+					'Pragma': 'no-cache',
+					'Expires': '0'
+				},
+				body: JSON.stringify(config)
+			});
+			if (!response.ok) throw new Error('保存失败');
+		}
+
+		// 切换模板并提交成功后，按 currentConfig 把「详细配置」相关控件刷成新值。
+		// 不做这一步的话表单还显示旧值：用户随后点任一模块的「保存」（saveConfig）就会把 DOM 里的旧值
+		// 写回 currentConfig 再 POST，等于把刚切换好的配置又改回去。
+		// 注意：只同步控件，不清空 modifiedSections（其它模块的未保存编辑要保留），
+		// 也不重算 PATH / 完整节点路径 / LINK / 加载时间（这些由 Worker 重新生成，前端不许编造）。
+		function syncNodeConfigFormAfterSwitch() {
+			if (!currentConfig || typeof currentConfig !== 'object') return;
+
+			// 协议类型 / SS：SS 相关下拉先同步，它会在需要时补上 ss 选项（与 renderUI 顺序保持一致）
+			const protocolSelect = document.getElementById('protocol');
+			syncSSProtocolSettingsFromConfig();
+			if (protocolSelect) protocolSelect.value = currentConfig['协议类型'] || 'vless';
+
+			// 传输协议 + gRPC 模式/UA（内部会按协议刷新端口标签、可用性与连接复用显隐）
+			syncTransportSettingsFromConfig();
+			updateProtocol();
+			syncXmuxFromConfig();
+
+			// 跳过证书验证：字段被模板新增时也要把分组放出来，否则用户看不见却仍会被 saveConfig 写回
+			const skipVerifyGroup = document.getElementById('skipVerifyGroup');
+			const skipVerifyCheckbox = document.getElementById('skipVerify');
+			if (currentConfig['跳过证书验证'] !== undefined) {
+				if (skipVerifyGroup) skipVerifyGroup.style.setProperty('display', 'flex', 'important');
+			} else if (skipVerifyGroup) {
+				skipVerifyGroup.style.setProperty('display', 'none', 'important');
+			}
+			if (skipVerifyCheckbox) skipVerifyCheckbox.checked = !!currentConfig['跳过证书验证'];
+
+			// 指纹伪装（含分组显隐）
+			syncFingerprintSelectFromConfig();
+
+			// ALPN（同时复位 loadedALPNValue，避免把同步结果误判成"用户改了 ALPN"）
+			syncALPNSelectFromConfig();
+
+			// ECH：勾选态 + 可用性 + DNS / 解析域名回填
+			const echModule = document.getElementById('echModule');
+			const enableECHCheckbox = document.getElementById('enableECH');
+			if (currentConfig['ECH'] !== undefined) {
+				if (echModule) echModule.style.display = 'block';
+				if (enableECHCheckbox) enableECHCheckbox.checked = !!currentConfig['ECH'];
+				updateECHOptionState();
+				populateEchDNSSelect();
+				populateEchSNISelect();
+			} else if (echModule) {
+				echModule.style.display = 'none';
+			}
+
+			// 保存/取消按钮状态跟随 modifiedSections（本函数不增不减，只刷新一次）
+			updateButtonStates();
+		}
+
+		async function confirmNodeConfigSwitch() {
+			if (nodeConfigSwitching) return;
+
+			const template = findNodeConfigTemplate(nodeConfigPendingTemplateId);
+			if (!template) {
+				closeNodeConfigConfirm();
+				showToast('模板不存在，请重新选择', 'error');
+				return;
+			}
+
+			if (!currentConfig || !Object.keys(currentConfig).length) {
+				closeNodeConfigConfirm();
+				showToast('配置尚未加载完成，请稍后再试', 'error');
+				return;
+			}
+
+			if (!template.config || typeof template.config !== 'object') {
+				closeNodeConfigConfirm();
+				showToast('该模板缺少 config 字段，无法切换', 'error');
+				return;
+			}
+
+			const templateName = template.name || ('模板 ' + template.id);
+			const confirmBtn = document.getElementById('ncfgConfirmBtn');
+			const confirmBtnText = confirmBtn ? confirmBtn.textContent : '';
+			nodeConfigSwitching = true;
+			if (confirmBtn) {
+				confirmBtn.disabled = true;
+				confirmBtn.textContent = '提交中…';
+			}
+
+			try {
+				const nextConfig = JSON.parse(JSON.stringify(currentConfig));
+				// 模板只是"预设"：必须把 template.config 落到 config.json 的顶层字段才真正生效
+				//（后端 Worker 不读「节点配置模板」这条记录，只写记录等于什么都没发生）
+				applyNodeConfigTemplateConfig(nextConfig, template.config);
+				nextConfig[NODE_CONFIG_STORE_KEY] = buildNodeConfigRecord(nextConfig[NODE_CONFIG_STORE_KEY], template);
+
+				await postNodeConfigToServer(nextConfig);
+
+				currentConfig = nextConfig;
+				originalConfig = JSON.parse(JSON.stringify(nextConfig));
+
+				// 提交成功后把详细配置模块的表单刷成新值，否则用户随后点「保存」会把旧值写回去
+				// 表单同步属于 UI 收尾，失败不能反向把"已保存成功"变成"提交失败"
+				try {
+					syncNodeConfigFormAfterSwitch();
+				} catch (syncError) {
+					console.error('[节点配置向导] 切换后表单同步失败:', syncError);
+				}
+
+				showToast('✅ 节点配置已切换至 ' + templateName + '，请更新订阅获取最新节点', 'success');
+				closeNodeConfigConfirm();
+				closeNodeConfigWizard();
+			} catch (error) {
+				console.error('[节点配置向导] 提交 config.json 失败:', error);
+				closeNodeConfigConfirm();
+				showToast('😢 节点配置提交失败：' + (error && error.message ? error.message : '未知错误'), 'error');
+			} finally {
+				nodeConfigSwitching = false;
+				if (confirmBtn) {
+					confirmBtn.disabled = false;
+					confirmBtn.textContent = confirmBtnText || '确认切换';
+				}
+			}
+		}
+
+		// ==================== 常见问题汇总 ====================
+		// 数据源与向导一样走「原始链接 + 全部镜像抢跑」，失败静默重试 2 次（2s / 6s）
+		const FAQ_URL = 'https://raw.githubusercontent.com/cmliu/cmliu/refs/heads/main/json/edt-qa.json';
+		const FAQ_RETRY_DELAYS = [2000, 6000];
+
+		let faqData = null;                 // 归一化之后的问题数组
+		let faqLoadPromise = null;          // 并发调用共享同一个 Promise
+		let faqLoadFailed = false;           // 重试全部失败后置 true
+		let faqFilter = '';                 // 当前标签筛选（空串 = 全部）
+		let faqExpanded = new Set();        // 已展开详细解析的原始下标
+		let faqBound = false;               // 事件只绑一次
+
+		// 只保留 Q 非空的条目；A 字符串自动包成数组；explanation trim；tag 过滤空值并去重
+		function normalizeFaqData(raw) {
+			let list = raw;
+			if (list && !Array.isArray(list) && typeof list === 'object') {
+				// 容忍外层包一层对象的写法，字段名缺失也不报错
+				const wrappers = ['常见问题', 'data', 'list', 'items', 'faq'];
+				for (let i = 0; i < wrappers.length; i++) {
+					if (Array.isArray(list[wrappers[i]])) {
+						list = list[wrappers[i]];
+						break;
+					}
+				}
+			}
+			if (!Array.isArray(list)) return [];
+
+			const result = [];
+			list.forEach(function (rawItem) {
+				if (!rawItem || typeof rawItem !== 'object') return;
+
+				const question = String(rawItem.Q === undefined || rawItem.Q === null ? '' : rawItem.Q).trim();
+				if (!question) return;
+
+				// A：数组则逐条 trim 并过滤空串；单个字符串自动包成数组
+				let answers = [];
+				const rawAnswer = rawItem.A;
+				if (Array.isArray(rawAnswer)) {
+					answers = rawAnswer
+						.map(function (line) { return String(line === undefined || line === null ? '' : line).trim(); })
+						.filter(function (line) { return line !== ''; });
+				} else if (rawAnswer !== undefined && rawAnswer !== null) {
+					const single = String(rawAnswer).trim();
+					if (single) answers = [single];
+				}
+
+				// tag：容忍字符串 / 数组两种写法，条目内大小写不敏感去重
+				const tags = [];
+				const seenTags = new Set();
+				const rawTags = Array.isArray(rawItem.tag)
+					? rawItem.tag
+					: (rawItem.tag === undefined || rawItem.tag === null ? [] : [rawItem.tag]);
+				rawTags.forEach(function (rawTag) {
+					const name = String(rawTag === undefined || rawTag === null ? '' : rawTag).trim();
+					if (!name) return;
+					const key = name.toLowerCase();
+					if (seenTags.has(key)) return;
+					seenTags.add(key);
+					tags.push(name);
+				});
+
+				const explanation = String(
+					rawItem.explanation === undefined || rawItem.explanation === null ? '' : rawItem.explanation
+				).trim();
+
+				result.push({ q: question, a: answers, e: explanation, tags: tags });
+			});
+			return result;
+		}
+
+		function startFaqLoad(attempt) {
+			if (attempt === 0) {
+				faqLoadFailed = false;
+				syncHelpEntries();
+			}
+			loadFaqData().then(function (ok) {
+				if (ok) {
+					faqLoadFailed = false;
+					// 入口在两份数据任一成功时出现（showHelpFab 幂等）
+					showHelpFab();
+					syncHelpEntries();
+					refreshFaqIfOpen();
+					return;
+				}
+				const delay = FAQ_RETRY_DELAYS[attempt];
+				if (delay === undefined) {
+					faqLoadFailed = true;
+					syncHelpEntries();
+					if (isFaqModalOpen()) renderFaqState('error');
+					showToast('❌ 常见问题加载失败，稍后可重试', 'error');
+					return;
+				}
+				window.setTimeout(function () { startFaqLoad(attempt + 1); }, delay);
+			});
+		}
+
+		// 单次拉取并解析；并发调用共享同一个 Promise，避免重复请求
+		function loadFaqData() {
+			if (faqData) return Promise.resolve(true);
+			if (faqLoadPromise) return faqLoadPromise;
+
+			faqLoadPromise = (async function () {
+				try {
+					const text = await fetchWithAutoMirror(FAQ_URL + '?_t=' + Date.now(), '常见问题');
+					const parsed = JSON.parse(text);
+					const normalized = normalizeFaqData(parsed);
+					if (!normalized.length) throw new Error('常见问题数据为空或格式不正确');
+					faqData = normalized;
+					return true;
+				} catch (error) {
+					console.error('[常见问题] 数据加载失败:', error);
+					return false;
+				} finally {
+					faqLoadPromise = null;
+				}
+			})();
+
+			return faqLoadPromise;
+		}
+
+		function isFaqModalOpen() {
+			const modal = document.getElementById('edtFaqModal');
+			return !!(modal && modal.classList.contains('show'));
+		}
+
+		// 标签统计：lowercase 作 key，同一条目内只计一次；按命中数降序，同数按首次出现顺序
+		function buildFaqTagStats() {
+			const map = new Map();
+			(faqData || []).forEach(function (item) {
+				const seen = new Set();
+				(item.tags || []).forEach(function (rawTag) {
+					const name = String(rawTag || '').trim();
+					if (!name) return;
+					const key = name.toLowerCase();
+					if (seen.has(key)) return;
+					seen.add(key);
+					if (!map.has(key)) map.set(key, { name: name, count: 0, order: map.size });
+					map.get(key).count += 1;
+				});
+			});
+			return Array.from(map.values()).sort(function (a, b) {
+				return b.count - a.count || a.order - b.order;
+			});
+		}
+
+		function syncFaqTagFade() {
+			const bar = document.getElementById('qaTagbar');
+			const scroll = document.getElementById('qaTagScroll');
+			if (!bar || !scroll || !isFaqModalOpen()) return;
+			bar.classList.toggle('can-scroll', scroll.scrollWidth - scroll.clientWidth > 4);
+		}
+
+		function syncFaqBodyFade() {
+			const body = document.getElementById('qaBody');
+			if (!body || !isFaqModalOpen()) return;
+			body.classList.toggle('can-scroll', body.scrollHeight - body.clientHeight - body.scrollTop > 8);
+		}
+
+		function renderFaqTags() {
+			const scroll = document.getElementById('qaTagScroll');
+			const countEl = document.getElementById('qaCount');
+			if (!scroll) return;
+
+			const total = (faqData || []).length;
+			const chips = [{ name: '全部', count: total, key: '' }].concat(
+				buildFaqTagStats().map(function (tag) {
+					return { name: tag.name, count: tag.count, key: tag.name };
+				})
+			);
+
+			scroll.innerHTML = chips.map(function (chip) {
+				const active = chip.key === faqFilter;
+				return '<button type="button" class="qa-chip" data-tag="' + escapeHtml(chip.key) + '"' +
+					' aria-pressed="' + (active ? 'true' : 'false') + '"' +
+					' title="' + escapeHtml(chip.name) + '">' +
+					'<span>' + escapeHtml(chip.name) + '</span><em>' + chip.count + '</em></button>';
+			}).join('');
+
+			if (countEl) countEl.textContent = total ? String(total) : '';
+			syncFaqTagFade();
+		}
+
+		// 筛选后不重排编号：idx 始终是原始数据下标，便于交流时说「Q3 那个」
+		function getFaqRows() {
+			const rows = (faqData || []).map(function (item, idx) {
+				return { item: item, idx: idx };
+			});
+			if (!faqFilter) return rows;
+			const key = faqFilter.toLowerCase();
+			return rows.filter(function (row) {
+				return (row.item.tags || []).some(function (tag) {
+					return String(tag).trim().toLowerCase() === key;
+				});
+			});
+		}
+
+		function buildFaqCardHtml(item, idx) {
+			const panelId = 'qaExp' + idx;
+			const isOpen = faqExpanded.has(idx);
+
+			const tagsHtml = (item.tags || []).map(function (tag) {
+				return '<button type="button" class="qa-tag" data-tag="' + escapeHtml(tag) + '">' +
+					escapeHtml(tag) + '</button>';
+			}).join('');
+
+			// 多条答案 = 分步骤；单条 = 直接一段；一条都没有 = 兜底文案
+			let answerHtml = '<p>暂无答案，可前往 GitHub 反馈。</p>';
+			if (item.a.length > 1) {
+				answerHtml = '<div class="qa-steps">' + item.a.map(function (line, i) {
+					return '<div class="qa-step"><b>' + (i + 1) + '</b><span>' +
+						renderChangelogInline(line) + '</span></div>';
+				}).join('') + '</div>';
+			} else if (item.a.length === 1) {
+				answerHtml = '<p>' + renderChangelogInline(item.a[0]) + '</p>';
+			}
+
+			// 没有 explanation 就整行不渲染（连「详细解析」按钮都不出现）
+			const expHtml = item.e
+				? '<div class="qa-exp' + (isOpen ? ' is-open' : '') + '" data-exp="' + idx + '">' +
+					'<button type="button" class="qa-exp-btn" aria-expanded="' + (isOpen ? 'true' : 'false') + '"' +
+					' aria-controls="' + panelId + '">' +
+					'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' +
+					'<path d="M12 6.5c-1.6-1.3-3.7-2-6-2v13c2.3 0 4.4.7 6 2 1.6-1.3 3.7-2 6-2v-13c-2.3 0-4.4.7-6 2z"></path>' +
+					'<path d="M12 6.5v13"></path></svg>' +
+					'详细解析' +
+					'<span class="arw" aria-hidden="true"><svg viewBox="0 0 24 24">' +
+					'<path d="M6 9l6 6 6-6"></path></svg></span>' +
+					'</button>' +
+					'<div class="qa-exp-panel" id="' + panelId + '" role="region" aria-label="详细解析">' +
+					'<div><div class="qa-exp-body">' + renderChangelogInline(item.e) + '</div></div></div>' +
+					'</div>'
+				: '';
+
+			return '<article class="qa-card">' +
+				'<div class="qa-qrow"><span class="qa-num">Q' + (idx + 1) + '</span>' +
+				'<p class="qa-q">' + escapeHtml(item.q) + '</p></div>' +
+				(tagsHtml ? '<div class="qa-tags">' + tagsHtml + '</div>' : '') +
+				'<div class="qa-a">' + answerHtml + '</div>' +
+				expHtml +
+				'</article>';
+		}
+
+		function renderFaqList() {
+			const body = document.getElementById('qaBody');
+			const tagbar = document.getElementById('qaTagbar');
+			if (!body) return;
+			if (tagbar) tagbar.style.display = '';
+
+			const rows = getFaqRows();
+			if (!rows.length) {
+				renderFaqState('empty');
+				return;
+			}
+
+			const cond = document.createElement('div');
+			cond.className = 'qa-cond';
+			cond.innerHTML = faqFilter
+				? '<span>标签 <b>' + escapeHtml(faqFilter) + '</b> · 命中 <b>' + rows.length + '</b> 条</span>' +
+					'<button type="button" class="qa-clear" data-clear="1">清除筛选</button>'
+				: '<span>全部问题 · 共 <b>' + rows.length + '</b> 条</span>' +
+					'<span style="color:var(--hc-muted-2)">点击标签可筛选</span>';
+
+			body.innerHTML = '';
+			body.appendChild(cond);
+			rows.forEach(function (row) {
+				const holder = document.createElement('div');
+				holder.innerHTML = buildFaqCardHtml(row.item, row.idx);
+				if (holder.firstElementChild) body.appendChild(holder.firstElementChild);
+			});
+
+			syncFaqBodyFade();
+		}
+
+		// 载入 / 失败 / 空结果三种兜底态（正常数据下不会走到 empty，只有数据被清空才会）
+		function renderFaqState(kind) {
+			const body = document.getElementById('qaBody');
+			const tagbar = document.getElementById('qaTagbar');
+			if (!body) return;
+
+			if (kind === 'loading') {
+				if (tagbar) tagbar.style.display = 'none';
+				body.innerHTML = '<div class="qa-skel">' + [0, 1, 2].map(function () {
+					return '<div class="qa-skel-card">' +
+						'<div class="qa-sk" style="height:13px;width:72%"></div>' +
+						'<div class="qa-sk" style="height:9px;width:100%"></div>' +
+						'<div class="qa-sk" style="height:9px;width:86%"></div>' +
+						'</div>';
+				}).join('') + '</div>';
+				syncFaqBodyFade();
+				return;
+			}
+
+			if (kind === 'error') {
+				if (tagbar) tagbar.style.display = 'none';
+				body.innerHTML = '<div class="qa-state">' +
+					'<span class="qa-state-ic is-err"><svg viewBox="0 0 24 24">' +
+					'<circle cx="12" cy="12" r="9"></circle><path d="M12 7.5v5.5"></path><path d="M12 16.4h.01"></path>' +
+					'</svg></span>' +
+					'<h5>问题列表没加载出来</h5>' +
+					'<p>可能是网络被挡，也可能是数据源暂时没有内容；点重试再试一次。</p>' +
+					'<button type="button" class="nw-btn nw-btn-ghost" id="qaRetry" style="margin-top:4px">' +
+					'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path>' +
+					'<path d="M20 4.5V11h-6.5"></path></svg>重试</button>' +
+					'</div>';
+				syncFaqBodyFade();
+				return;
+			}
+
+			// empty
+			if (tagbar) tagbar.style.display = '';
+			body.innerHTML = '<div class="qa-state">' +
+				'<span class="qa-state-ic"><svg viewBox="0 0 24 24">' +
+				'<circle cx="11" cy="11" r="6.4"></circle><path d="M15.8 15.8 20 20"></path>' +
+				'</svg></span>' +
+				'<h5>这个标签下暂时没有问题</h5>' +
+				'<p>换个标签看看，或者清除筛选回到全部 ' + ((faqData || []).length) + ' 条。</p>' +
+				'<button type="button" class="nw-btn nw-btn-ghost" data-clear="1" style="margin-top:4px">清除筛选</button>' +
+				'</div>';
+			syncFaqBodyFade();
+		}
+
+		function refreshFaqIfOpen() {
+			if (!isFaqModalOpen()) return;
+			renderFaqTags();
+			renderFaqList();
+		}
+
+		function applyFaqFilter(tagKey) {
+			faqFilter = tagKey || '';
+			renderFaqTags();
+			renderFaqList();
+			const body = document.getElementById('qaBody');
+			if (body) body.scrollTop = 0;
+		}
+
+		function handleFaqTagClick(event) {
+			const chip = event.target.closest('.qa-chip');
+			if (!chip) return;
+			applyFaqFilter(chip.getAttribute('data-tag') || '');
+		}
+
+		function handleFaqBodyClick(event) {
+			if (!event.target || !event.target.closest) return;
+
+			// 清除筛选（筛选提示行 / 空结果态都给的是这个 data-clear）
+			if (event.target.closest('[data-clear]')) {
+				applyFaqFilter('');
+				return;
+			}
+
+			// 卡片上的标签：与顶部标签栏同一个状态
+			const tag = event.target.closest('.qa-tag');
+			if (tag) {
+				applyFaqFilter(tag.getAttribute('data-tag') || '');
+				return;
+			}
+
+			// 详细解析折叠
+			const expBtn = event.target.closest('.qa-exp-btn');
+			if (expBtn) {
+				const box = expBtn.closest('.qa-exp');
+				if (!box) return;
+				const idx = Number(box.getAttribute('data-exp'));
+				const opened = box.classList.toggle('is-open');
+				expBtn.setAttribute('aria-expanded', String(opened));
+				if (opened) faqExpanded.add(idx); else faqExpanded.delete(idx);
+				window.setTimeout(syncFaqBodyFade, 300);
+				return;
+			}
+
+			// 失败态的重试
+			if (event.target.closest('#qaRetry')) {
+				renderFaqState('loading');
+				startFaqLoad(0);
+			}
+		}
+
+		function bindFaq() {
+			if (faqBound) return;
+			faqBound = true;
+
+			const body = document.getElementById('qaBody');
+			if (body) {
+				body.addEventListener('click', handleFaqBodyClick);
+				body.addEventListener('scroll', syncFaqBodyFade);
+			}
+
+			const tagScroll = document.getElementById('qaTagScroll');
+			if (tagScroll) {
+				tagScroll.addEventListener('click', handleFaqTagClick);
+				tagScroll.addEventListener('scroll', syncFaqTagFade);
+			}
+
+			window.addEventListener('resize', function () {
+				syncFaqTagFade();
+				syncFaqBodyFade();
+			});
+		}
+
+		function openFaq() {
+			const modal = document.getElementById('edtFaqModal');
+			if (!modal) return;
+			bindFaq();
+
+			// 打开时重置筛选、清空展开状态（与设计稿一致）
+			faqFilter = '';
+			faqExpanded = new Set();
+
+			modal.classList.add('show');
+
+			if (faqData) {
+				renderFaqTags();
+				renderFaqList();
+			} else if (faqLoadPromise) {
+				renderFaqState('loading');
+				faqLoadPromise.then(function (ok) {
+					if (!isFaqModalOpen()) return;
+					if (ok) refreshFaqIfOpen();
+					else renderFaqState('error');
+				});
+			} else if (faqLoadFailed) {
+				// 上次已彻底失败：只摆失败态，不自动重发请求。
+				// 失败重试由用户点「重试」触发（一次失败最多 4 镜像 × 3 次尝试，开窗就重试会放大请求量）
+				renderFaqState('error');
+			} else {
+				renderFaqState('loading');
+				startFaqLoad(0);
+			}
+
+			window.setTimeout(syncFaqBodyFade, 60);
+		}
+
+		function closeFaq(event) {
+			// 只有点在遮罩本身才关；弹窗内部的点击由 .nw-shell 阻止冒泡，按钮则是不带事件调用
+			if (event && event.target && event.target.id !== 'edtFaqModal') return;
+			const modal = document.getElementById('edtFaqModal');
+			if (modal) modal.classList.remove('show');
+
+			// 焦点回到来处：菜单还开着就回菜单项；菜单已收起时菜单项是 visibility:hidden 收不到焦点，
+			// 改回悬浮按钮（同一条入口的另一种形态），键盘用户不会掉回页面顶部
+			const faqEntry = document.getElementById('helpFaqEntry');
+			const fab = getHelpFabButton();
+			if (helpMenuOpen && faqEntry) {
+				faqEntry.focus({ preventScroll: true });
+			} else if (fab) {
+				fab.focus({ preventScroll: true });
+			}
+		}
+
+		// Esc 关闭：确认框（层级最高）→ 向导弹窗 → 常见问题弹窗 → 悬浮菜单；都不发请求
+		document.addEventListener('keydown', function (event) {
+			if (event.key !== 'Escape') return;
+			const confirmModal = document.getElementById('nodeConfigConfirmModal');
+			if (confirmModal && confirmModal.classList.contains('show')) {
+				closeNodeConfigConfirm();
+				return;
+			}
+			const wizardModal = document.getElementById('nodeConfigWizardModal');
+			if (wizardModal && wizardModal.classList.contains('show')) {
+				closeNodeConfigWizard();
+				return;
+			}
+			if (isFaqModalOpen()) {
+				closeFaq();
+				return;
+			}
+			if (helpMenuOpen) closeHelpMenu();
+		});
+
+		if (document.readyState === 'loading') {
+			document.addEventListener('DOMContentLoaded', function () {
+				syncHelpEntries();
+				startNodeConfigLoad(0);
+				startFaqLoad(0);
+			});
+		} else {
+			syncHelpEntries();
+			startNodeConfigLoad(0);
+			startFaqLoad(0);
+		}
+
 	</script>
 
 <script>
@@ -33492,6 +46224,31 @@ function CHN_订阅名响应头(name) {
     };
 }
 
+// Traffic quota (ported from the standalone converter v1.1.9): the user
+// types an amount ("100G", "1TB", "500M"; a bare number is GB, units are
+// decimal); it is stored on the record as total bytes and reported via
+// the subscription-userinfo header so clients can show the quota. Used
+// traffic is always reported as 0 — the converter cannot measure it.
+// Like the name, it is never part of a record's identity.
+function CHN_清洗流量(raw) {
+    if (raw == null) return 0;
+    let s = String(raw).trim().toUpperCase().replace(/[,\s]+/g, '');
+    if (!s) return 0;
+    let mult = 1e9;
+    const units = [['TB', 1e12], ['T', 1e12], ['GB', 1e9], ['G', 1e9], ['MB', 1e6], ['M', 1e6], ['KB', 1e3], ['K', 1e3], ['B', 1]];
+    for (const [suf, m] of units) {
+        if (s.endsWith(suf)) { s = s.slice(0, -suf.length); mult = m; break; }
+    }
+    const v = parseFloat(s);
+    if (!isFinite(v) || v <= 0) return 0;
+    return Math.floor(v * mult);
+}
+
+function CHN_流量响应头(traffic) {
+    if (!traffic || !(traffic > 0)) return {};
+    return { 'subscription-userinfo': 'upload=0; download=0; total=' + Math.floor(traffic) };
+}
+
 function CHN_规则有效(dst, buf) {
     if (!buf || buf.byteLength < 64) return false;
     const head = new TextDecoder().decode(buf.slice(0, 512)).trimStart();
@@ -33678,7 +46435,7 @@ async function CHN_准备条目(input, regions) {
     return await CHN_按地区过滤(raw, regions);
 }
 
-async function CHN_生成响应(kind, target, entryOrUrl, exitItems, origin, regions, name) {
+async function CHN_生成响应(kind, target, entryOrUrl, exitItems, origin, regions, name, traffic) {
     try {
         if (regions) {
             const 筛选后提示 = '按所选地区筛选后没有可用节点 (地区无法判定的节点会保留; 仍为空说明输入中没有可识别的节点)。';
@@ -33696,7 +46453,7 @@ async function CHN_生成响应(kind, target, entryOrUrl, exitItems, origin, reg
         } else {
             [body, ctype] = await CHN_核心.buildConfig(target, entryOrUrl, origin);
         }
-        return new Response(body, { headers: { 'content-type': ctype, 'Cache-Control': 'no-store', ...CHN_订阅名响应头(name) } });
+        return new Response(body, { headers: { 'content-type': ctype, 'Cache-Control': 'no-store', ...CHN_订阅名响应头(name), ...CHN_流量响应头(traffic) } });
     } catch (e) {
         const stage = (CHN_核心.STAGE && CHN_核心.STAGE.cur) || '-';
         return CHN_文本响应('conversion failed at stage ' + stage + ': ' + (e && e.message ? e.message : e), 502);
@@ -33758,6 +46515,8 @@ async function CHN_处理短链创建(url, env, request) {
     }
     const subName = CHN_清洗订阅名(data.name);
     if (subName) rec.name = subName;
+    const subTraffic = CHN_清洗流量(data.traffic);
+    if (subTraffic) rec.traffic = subTraffic;
     if (!env || !env.KV) return CHN_文本响应('KV binding missing', 500);
     const identity = await CHN_SHA256HEX(JSON.stringify([rec.kind, rec.entry || '', rec.exit || '', rec.url || '', (rec.regions || []).join('-')]));
     let code = typeof data.code === 'string' && data.code ? data.code : null;
@@ -33767,8 +46526,11 @@ async function CHN_处理短链创建(url, env, request) {
         if (existing) {
             const sameIdentity = await CHN_SHA256HEX(JSON.stringify([existing.kind, existing.entry || '', existing.exit || '', existing.url || '', (existing.regions || []).join('-')]));
             if (sameIdentity !== identity) return CHN_文本响应('code taken', 409);
-            if (subName && existing.name !== subName) {
-                await CHN_存记录(env, code, { ...existing, name: subName }, identity);
+            const syncA = {};
+            if (subName && existing.name !== subName) syncA.name = subName;
+            if (subTraffic && existing.traffic !== subTraffic) syncA.traffic = subTraffic;
+            if (Object.keys(syncA).length) {
+                await CHN_存记录(env, code, { ...existing, ...syncA }, identity);
             }
         } else {
             await CHN_存记录(env, code, rec, identity);
@@ -33778,10 +46540,15 @@ async function CHN_处理短链创建(url, env, request) {
         try { idxHit = await env.KV.get('chn_idx:' + identity); } catch (e) { /* ignore */ }
         if (idxHit) {
             code = idxHit;
-            if (subName) {
+            if (subName || subTraffic) {
                 const existing = await CHN_取记录(env, code);
-                if (existing && existing.name !== subName) {
-                    await CHN_存记录(env, code, { ...existing, name: subName }, identity);
+                if (existing) {
+                    const syncB = {};
+                    if (subName && existing.name !== subName) syncB.name = subName;
+                    if (subTraffic && existing.traffic !== subTraffic) syncB.traffic = subTraffic;
+                    if (Object.keys(syncB).length) {
+                        await CHN_存记录(env, code, { ...existing, ...syncB }, identity);
+                    }
                 }
             }
         } else {
@@ -33826,9 +46593,9 @@ async function CHN_处理短链取用(letter, code, url, env, request) {
     let effTarget = CHN_字母格式[letter];
     if (!effTarget) effTarget = CHN_检测客户端格式(request) || rec.target;
     if (rec.kind === 'chain') {
-        return CHN_生成响应('chain', effTarget, rec.entry, rec.exit, url.origin, null, rec.name);
+        return CHN_生成响应('chain', effTarget, rec.entry, rec.exit, url.origin, null, rec.name, rec.traffic);
     }
-    return CHN_生成响应('conv', effTarget, rec.url, null, url.origin, rec.regions ? new Set(rec.regions) : null, rec.name);
+    return CHN_生成响应('conv', effTarget, rec.url, null, url.origin, rec.regions ? new Set(rec.regions) : null, rec.name, rec.traffic);
 }
 
 async function CHN_尝试处理(url, env, request, ctx) {
@@ -33859,7 +46626,7 @@ async function CHN_尝试处理(url, env, request, ctx) {
             const target = (url.searchParams.get('target') || '').toLowerCase();
             const sub = url.searchParams.get('url');
             if (!CHN_全部目标.includes(target) || !sub) return CHN_文本响应('missing or unsupported target/url', 400);
-            return CHN_生成响应('conv', target, sub, null, url.origin, CHN_解析地区(url), CHN_清洗订阅名(url.searchParams.get('name')));
+            return CHN_生成响应('conv', target, sub, null, url.origin, CHN_解析地区(url), CHN_清洗订阅名(url.searchParams.get('name')), CHN_清洗流量(url.searchParams.get('traffic')));
         }
 
         if (cleanPath === '/chain') {
@@ -33867,14 +46634,14 @@ async function CHN_尝试处理(url, env, request, ctx) {
             const entry = url.searchParams.get('entry');
             const exit = url.searchParams.get('exit');
             if (!CHN_全部目标.includes(target) || !entry || !exit) return CHN_文本响应('missing target/entry/exit', 400);
-            return CHN_生成响应('chain', target, entry, exit, url.origin, CHN_解析地区(url), CHN_清洗订阅名(url.searchParams.get('name')));
+            return CHN_生成响应('chain', target, entry, exit, url.origin, CHN_解析地区(url), CHN_清洗订阅名(url.searchParams.get('name')), CHN_清洗流量(url.searchParams.get('traffic')));
         }
 
         if (cleanPath === '/sub' && url.searchParams.has('url')) {
             const target = (url.searchParams.get('target') || '').toLowerCase();
             const sub = url.searchParams.get('url');
             if (CHN_全部目标.includes(target) && sub) {
-                return CHN_生成响应('conv', target, sub, null, url.origin, CHN_解析地区(url), CHN_清洗订阅名(url.searchParams.get('name')));
+                return CHN_生成响应('conv', target, sub, null, url.origin, CHN_解析地区(url), CHN_清洗订阅名(url.searchParams.get('name')), CHN_清洗流量(url.searchParams.get('traffic')));
             }
             return CHN_文本响应('missing or unsupported target/url', 400);
         }
@@ -46193,12 +58960,12 @@ const ECH_CFG_CACHE = new Map();
 
 const LOGO_SVG = "";
 
-const PAGE = "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>订阅转换</title>\n\n<style>\n:root{color-scheme:dark}\n*{box-sizing:border-box}\nbody{font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,\"PingFang SC\",\"Microsoft YaHei\",sans-serif;background:#060809;color:#eef6f5;margin:0;padding:24px 16px 40px}\n.wrap{max-width:600px;margin:0 auto}\nh1{font-size:31px;font-weight:800;letter-spacing:.05em;text-align:center;margin:0 0 8px;background:linear-gradient(90deg,#2dd4bf,#3b82f6);-webkit-background-clip:text;background-clip:text;color:transparent}\n.sub{color:#a3bab5;font-size:14px;margin:0;text-align:center}\n.hero{text-align:center;margin:10px 0 22px}\n.hero .logo{width:64px;height:64px}\n.hero-badge{display:inline-block;font-size:11px;letter-spacing:.28em;color:#5eead4;border:1px solid rgba(45,212,191,.45);background:rgba(20,184,166,.10);padding:5px 12px 5px 15px;border-radius:999px;margin-bottom:14px}\n.hero::after{content:\"\";display:block;width:64px;height:3px;border-radius:2px;margin:16px auto 0;background:linear-gradient(90deg,#2dd4bf,#3b82f6)}\n.card{background:#0c1113;border:1px solid #1f2a2f;border-radius:12px;padding:16px;margin-bottom:16px}\n.card h2{font-size:15px;margin:0 0 10px;color:#eef6f5}\n.restore{display:flex;gap:8px}\n.restore input{flex:1}\n.tabs{display:flex;gap:8px;margin-bottom:16px}\n.tabs button{flex:1;padding:11px;border:1px solid #31424a;border-radius:10px;background:#11181b;color:#c3d2d0;font-size:15px;cursor:pointer}\n.tabs button.on{background:linear-gradient(135deg,#14b8a6,#2563eb);color:#fff;border-color:#14b8a6}\nlabel{display:block;margin:16px 0 6px;color:#c3d2d0;font-size:14px}\nlabel:first-of-type{margin-top:4px}\nselect,textarea,input{width:100%;padding:10px;border-radius:8px;border:1px solid #31424a;background:#11181b;color:#eef6f5;font-size:15px}\nselect,textarea,input{transition:box-shadow .3s ease,border-color .3s ease}\nselect:focus,textarea:focus,input:focus{outline:none;border-color:#14b8a6;box-shadow:0 0 0 1.5px #14b8a6,0 0 0 6px rgba(20,184,166,.15)}\ntextarea{resize:vertical;font-family:inherit;line-height:1.5}\n.ta-wrap{position:relative}\n.clear{position:absolute;top:6px;right:6px;padding:3px 10px;border:1px solid #31424a;border-radius:6px;background:#162024;color:#a3bab5;font-size:12px;cursor:pointer}\n.go{margin-top:18px;width:100%;padding:13px;border:0;border-radius:10px;background:linear-gradient(135deg,#14b8a6,#2563eb);color:#fff;font-size:16px;cursor:pointer}\n.go:disabled{opacity:.55;cursor:wait}\n.err{display:none;color:#ef4444;font-size:14px;margin-top:10px}\n.ok{display:none;color:#22c55e;font-size:14px;margin-top:10px}\n.out{margin-top:18px;display:none}\n.link-row{background:#11181b;border:1px solid #1f2a2f;border-radius:10px;padding:12px;margin-top:10px}\n.link-row .tag{font-size:12px;color:#2dd4bf;margin-bottom:6px}\n.link-row .u{word-break:break-all;font-size:13px;color:#eef6f5;font-family:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}\n.link-row .ops{display:flex;gap:8px;margin-top:10px}\n.link-row .ops button,.link-row .ops a{flex:1;padding:9px;border:0;border-radius:8px;background:#1b272c;color:#eef6f5;font-size:14px;text-align:center;text-decoration:none;cursor:pointer}\n.link-row .ops a.imp{background:linear-gradient(135deg,#14b8a6,#2563eb);color:#fff}\n.note{color:#a3bab5;font-size:13px;margin-top:10px;line-height:1.6}\n/* Lucian UX/UI Prompt #008, #244, #434, #438 · MIT License */\n@keyframes ux-shake{15%,85%{transform:translateX(-2px)}30%,70%{transform:translateX(5px)}45%,55%{transform:translateX(-7px)}}\n.is-bad{box-shadow:0 0 0 1.5px #ef4444,0 0 0 6px rgba(239,68,68,.14)!important;border-color:#ef4444!important;animation:ux-shake .45s cubic-bezier(.36,.07,.19,.97)}\n#secN.is-busy textarea,#secN.is-busy select,#secN.is-busy input,#secC.is-busy textarea,#secC.is-busy select,#secC.is-busy input{opacity:.55;pointer-events:none}\n.go{position:relative}\n.go .go-l{display:block;transition:opacity .22s ease,filter .22s ease,transform .3s ease}\n.go[data-s=\"busy\"] .go-l,.go[data-s=\"ok\"] .go-l{opacity:0;filter:blur(4px);transform:scale(.92)}\n.go-sp{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:2.5px solid rgba(255,255,255,.28);border-top-color:#fff;opacity:0;pointer-events:none;animation:ux-spin .75s linear infinite;transition:opacity .2s ease}\n@keyframes ux-spin{to{transform:rotate(360deg)}}\n.go[data-s=\"busy\"] .go-sp{opacity:1;transition-delay:.15s}\n.go-ck{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;fill:none;stroke:#fff;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;opacity:0;transform:scale(.4);pointer-events:none;transition:opacity .2s ease,transform .4s cubic-bezier(.34,1.6,.5,1)}\n.go-ck path{stroke-dasharray:20;stroke-dashoffset:20;transition:stroke-dashoffset .38s ease .12s}\n.go[data-s=\"ok\"]{background:#10b981;animation:ux-pop .5s cubic-bezier(.34,1.7,.5,1)}\n@keyframes ux-pop{40%{transform:scale(1.03)}}\n.go[data-s=\"ok\"] .go-ck{opacity:1;transform:none}\n.go[data-s=\"ok\"] .go-ck path{stroke-dashoffset:0}\n.go-ring{position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 2px #10b981;opacity:0;pointer-events:none}\n.go[data-s=\"ok\"] .go-ring{animation:ux-ring .7s ease .1s}\n@keyframes ux-ring{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(1.12)}}\n.link-row .ops button.cp{display:flex;align-items:center;justify-content:center;gap:6px}\n.cp-ic{position:relative;width:16px;height:16px;flex:none}\n.cp-ic svg{position:absolute;inset:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;transition:opacity .25s ease,transform .5s cubic-bezier(.34,1.45,.64,1)}\n.cp-ic .cp-ok{opacity:0;transform:scale(.4) rotate(-30deg)}\n.cp-ic .cp-ok path{stroke-width:2.6;stroke-dasharray:22;stroke-dashoffset:22;transition:stroke-dashoffset .4s ease .1s}\nbutton.cp.is-copied{background:rgba(16,185,129,.22)!important;color:#4ade80!important}\nbutton.cp.is-copied .cp-i{opacity:0;transform:scale(.4) rotate(30deg)}\nbutton.cp.is-copied .cp-ok{opacity:1;transform:none}\nbutton.cp.is-copied .cp-ok path{stroke-dashoffset:0}\n@media (prefers-reduced-motion: reduce){.is-bad,.go[data-s=\"ok\"],.go[data-s=\"ok\"] .go-ring{animation:none}.go-sp{animation-duration:1.4s}}\n.hide{display:none}\nfooter{color:#5d726d;font-size:13px;margin-top:24px;line-height:1.6}\nfooter a{color:#5eead4}\n.updatenote{display:flex;gap:10px;align-items:center;background:rgba(20,184,166,.12);border:1px solid rgba(45,212,191,.45);color:#eef6f5;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:14px}\n.updatenote a{color:#5eead4}\n.updatenote button{margin-left:auto;background:#1b272c;color:#eef6f5;border:0;border-radius:8px;padding:6px 12px;cursor:pointer}\n/* 结构层 (2.2): 双列 — 主表单左, 恢复卡右轨 */\n.wrap{max-width:860px}\n.wrap>.card{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 16px;margin-bottom:16px}\n.wrap>.card h2{margin:0;font-size:14px;white-space:nowrap}\n.wrap>.card .restore{flex:1;min-width:220px}\n.wrap>.card .err,.wrap>.card .ok{flex-basis:100%;margin-top:2px}\n</style>\n</head>\n<body>\n<div class=\"wrap\">\n<div id=\"updatenote\" class=\"hide\"></div>\n<div id=\"fillnote\" class=\"hide\"></div>\n<header class=\"hero\">\n\n<div class=\"hero-badge\">SUBSCRIPTION CONVERTER</div>\n<h1>订阅转换</h1>\n<p class=\"sub\">把节点、订阅转成客户端能直接用的订阅链接，支持普通转换与链式代理。</p>\n</header>\n\n<div class=\"card\">\n<h2>已有短链？恢复上次的填写</h2>\n<div class=\"restore\">\n<input id=\"rcode\" placeholder=\"粘贴短码或完整链接\">\n<button class=\"go\" style=\"margin-top:0;width:auto;padding:10px 18px\" onclick=\"restore()\">恢复</button>\n</div>\n<div class=\"err\" id=\"rerr\">没找到这个短码</div>\n<div class=\"ok\" id=\"rok\">已恢复到下方表单，可修改后重新生成</div>\n</div>\n\n<div class=\"tabs\">\n<button id=\"tabN\" class=\"on\" onclick=\"mode('n')\">普通转换</button>\n<button id=\"tabC\" onclick=\"mode('c')\">链式代理</button>\n</div>\n\n<div id=\"secN\">\n<label>节点 / 订阅（每行一个，可任意混填）</label>\n<div class=\"ta-wrap\"><textarea id=\"u\" rows=\"6\" placeholder=\"ss://...&#10;trojan://...&#10;https://订阅地址\"></textarea><button class=\"clear\" onclick=\"clr('u')\">清空</button></div>\n<label>目标格式</label>\n<select id=\"t\">\n<option value=\"clash\">Clash / Mihomo</option>\n<option value=\"singbox\">sing-box</option>\n<option value=\"v2ray\">V2Ray</option>\n<option value=\"surge\">Surge</option>\n<option value=\"loon\">Loon</option>\n<option value=\"quanx\">Quantumult X</option>\n</select>\n<label>自定义后缀（可选，不填则随机）</label>\n<input id=\"codeN\" placeholder=\"如 home，只用字母、数字、-、_\">\n<label>订阅名（可选，导入客户端时显示的名字）</label>\n<input id=\"nameN\" placeholder=\"如 UR丹佛\">\n<button class=\"go\" id=\"goN\" data-s=\"idle\" onclick=\"genN()\"><span class=\"go-l\">生成转换链接</span><i class=\"go-sp\" aria-hidden=\"true\"></i><svg class=\"go-ck\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m5.5 12.5 4.5 4.5 8.5-9.5\"/></svg><i class=\"go-ring\" aria-hidden=\"true\"></i></button>\n<div class=\"err\" id=\"errN\"></div>\n<div class=\"out\" id=\"outN\"></div>\n</div>\n\n<div id=\"secC\" class=\"hide\">\n<label>入口（每行一个，可混填节点与订阅）</label>\n<div class=\"ta-wrap\"><textarea id=\"ein\" rows=\"4\" placeholder=\"链的第一站，如日本入口节点或入口订阅\"></textarea><button class=\"clear\" onclick=\"clr('ein')\">清空</button></div>\n<label>出口（每行一个，可混填节点与订阅）</label>\n<div class=\"ta-wrap\"><textarea id=\"eout\" rows=\"4\" placeholder=\"链的第二站，如美国出口节点或出口订阅\"></textarea><button class=\"clear\" onclick=\"clr('eout')\">清空</button></div>\n<label>目标格式</label>\n<select id=\"tc\">\n<option value=\"singbox\">sing-box</option>\n<option value=\"clash\">Mihomo / Clash</option>\n<option value=\"surge\">Surge</option>\n<option value=\"loon\">Loon</option>\n<option value=\"quanx\">Quantumult X</option>\n</select>\n<label>自定义后缀（可选，不填则随机）</label>\n<input id=\"codeC\" placeholder=\"如 chain，只用字母、数字、-、_\">\n<label>订阅名（可选，导入客户端时显示的名字）</label>\n<input id=\"nameC\" placeholder=\"如 UR丹佛\">\n<button class=\"go\" id=\"goC\" data-s=\"idle\" onclick=\"genC()\"><span class=\"go-l\">生成链式订阅链接</span><i class=\"go-sp\" aria-hidden=\"true\"></i><svg class=\"go-ck\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m5.5 12.5 4.5 4.5 8.5-9.5\"/></svg><i class=\"go-ring\" aria-hidden=\"true\"></i></button>\n<div class=\"err\" id=\"errC\"></div>\n<div class=\"out\" id=\"outC\"></div>\n<p class=\"note\">生成的链接可直接当订阅地址填进客户端，每次更新都会重新按入口到出口串好。短链里的字母代表格式：/m/ Mihomo、/s/ sing-box、/v/ V2Ray、/g/ Surge、/l/ Loon、/q/ Quantumult X，同一个码改字母就能切换格式，不用重新生成；/c/ 是自适应链接：按来取订阅的客户端自动出对应格式，认不出时按生成时选的格式出。</p>\n</div>\n\n<footer>运行在你自己的 Cloudflare 账号上（Workers + KV），订阅内容只保存在你的 KV 中，不经过任何第三方。<br>v1.1.8 · 仓库 <a href=\"https://github.com/dukangalex/subscription-chain-converter-cf\" target=\"_blank\" rel=\"noopener\">GitHub</a> · 频道 <a href=\"https://t.me/AngelaNexus\" target=\"_blank\" rel=\"noopener\">Telegram @AngelaNexus</a></footer>\n</div>\n<script>\nfunction $(id){return document.getElementById(id)}\nfunction mode(m){\n  $(\"secN\").className = m===\"n\" ? \"\" : \"hide\";\n  $(\"secC\").className = m===\"c\" ? \"\" : \"hide\";\n  $(\"tabN\").className = m===\"n\" ? \"on\" : \"\";\n  $(\"tabC\").className = m===\"c\" ? \"on\" : \"\";\n}\nfunction clr(id){$(id).value=\"\";$(id).focus()}\nfunction lines(id){\n  return $(id).value.split(/\\n+/).map(function(s){return s.trim()}).filter(function(s){return s.length>0});\n}\nfunction itemsOf(id){\n  var t=$(id).value.trim();\n  if(t && (t.charAt(0)===\"{\" || /(^|\\n)\\s*proxies\\s*:/.test(t))) return [t];\n  return lines(id);\n}\nfunction showErr(id,msg){var e=$(id);e.textContent=msg;e.style.display=\"block\"}\nfunction hideErr(id){$(id).style.display=\"none\"}\nfunction extractCode(s){\n  s=(s||\"\").trim();\n  if(!s) return \"\";\n  s=s.split(/[?#]/)[0];\n  var parts=s.split(\"/\").filter(function(p){return p.length>0});\n  return parts.length?parts[parts.length-1]:\"\";\n}\nfunction restore(){\n  var code=extractCode($(\"rcode\").value);\n  $(\"rerr\").style.display=\"none\";$(\"rok\").style.display=\"none\";\n  if(!code){$(\"rerr\").style.display=\"block\";flagField($(\"rcode\"),true);return}\n  fetch(\"/api/link/\"+encodeURIComponent(code)).then(function(r){\n    if(!r.ok) throw new Error(\"nf\");\n    return r.json();\n  }).then(function(rec){\n    if(rec.kind===\"chain\"){\n      mode(\"c\");\n      $(\"ein\").value=(rec.entry||\"\").split(\"|\").join(\"\\n\");\n      $(\"eout\").value=(rec.exit||\"\").split(\"|\").join(\"\\n\");\n      if(rec.target) $(\"tc\").value=rec.target;\n      $(\"codeC\").value=code;\n      if(rec.name) $(\"nameC\").value=rec.name;\n    }else{\n      mode(\"n\");\n      $(\"u\").value=(rec.url||\"\").split(\"|\").join(\"\\n\");\n      if(rec.target) $(\"t\").value=rec.target;\n      $(\"codeN\").value=code;\n      if(rec.name) $(\"nameN\").value=rec.name;\n    }\n    $(\"rok\").style.display=\"block\";\n  }).catch(function(){\n    $(\"rerr\").style.display=\"block\";flagField($(\"rcode\"),true);\n  });\n}\nfunction copyText(btn,txt){\n  function done(){btn.classList.add(\"is-copied\");var tx=btn.querySelector(\".cp-tx\");if(tx)tx.textContent=\"已复制\";setTimeout(function(){btn.classList.remove(\"is-copied\");if(tx)tx.textContent=\"复制链接\"},1800)}\n  if(navigator.clipboard&&navigator.clipboard.writeText){\n    navigator.clipboard.writeText(txt).then(done).catch(function(){fallback()});\n  }else{fallback()}\n  function fallback(){\n    var ta=document.createElement(\"textarea\");\n    ta.value=txt;document.body.appendChild(ta);ta.select();\n    try{document.execCommand(\"copy\");done()}catch(e){}\n    document.body.removeChild(ta);\n  }\n}\nfunction linkRow(tag,url,imp){\n  var row=document.createElement(\"div\");row.className=\"link-row\";\n  var t=document.createElement(\"div\");t.className=\"tag\";t.textContent=tag;row.appendChild(t);\n  var u=document.createElement(\"div\");u.className=\"u\";u.textContent=url;row.appendChild(u);\n  var ops=document.createElement(\"div\");ops.className=\"ops\";\n  var cp=document.createElement(\"button\");cp.className=\"cp\";cp.innerHTML=\"<span class=\\\"cp-ic\\\"><svg class=\\\"cp-i\\\" viewBox=\\\"0 0 24 24\\\" aria-hidden=\\\"true\\\"><rect x=\\\"8.5\\\" y=\\\"8.5\\\" width=\\\"11\\\" height=\\\"11\\\" rx=\\\"2.5\\\"/><path d=\\\"M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2\\\"/></svg><svg class=\\\"cp-ok\\\" viewBox=\\\"0 0 24 24\\\" aria-hidden=\\\"true\\\"><path d=\\\"M5.5 12.5l4.2 4.2L18.5 8\\\"/></svg></span><span class=\\\"cp-tx\\\">复制链接</span>\";\n  cp.onclick=function(){copyText(cp,url)};\n  ops.appendChild(cp);\n  var op=document.createElement(\"button\");op.textContent=\"打开链接\";\n  op.onclick=function(){location.href=url};\n  ops.appendChild(op);\n  if(imp){\n    var a=document.createElement(\"a\");a.className=\"imp\";a.textContent=imp.label;a.href=imp.href;\n    ops.appendChild(a);\n  }\n  row.appendChild(ops);\n  return row;\n}\nfunction render(outId,rows,note){\n  var out=$(outId);out.innerHTML=\"\";\n  rows.forEach(function(r){out.appendChild(linkRow(r.tag,r.url,r.imp))});\n  if(note){\n    var n=document.createElement(\"div\");n.className=\"note\";n.textContent=note;out.appendChild(n);\n  }\n  out.style.display=\"block\";\n}\nfunction shorten(body){\n  return fetch(\"/shorten\",{method:\"POST\",headers:{\"Content-Type\":\"application/json\"},body:JSON.stringify(body)})\n    .then(function(r){return r.text().then(function(t){return {ok:r.ok,status:r.status,text:t}})});\n}\nfunction countItems(s){return (s||\"\").split(\"|\").filter(function(x){return x.trim().length>0}).length}\nfunction firstHostOf(s){\n  var f=((s||\"\").split(\"|\")[0]||\"\").split(\"#\")[0];\n  var m=f.match(/^[a-zA-Z][a-zA-Z0-9+.-]*:\\/\\/(?:[^@/?#]*@)?([^/:?#]+)/);\n  return m?m[1]:f.slice(0,40);\n}\nfunction describeOld(code,rec){\n  var head=\"后缀「\"+code+\"」是你之前生成过的一条\";\n  var tail=\"要继续用这个后缀，就点「继续用这个后缀」：会用这次填写的内容更新它，订阅地址保持不变，已经导入的客户端不用改，下次更新就会拿到新内容。不想用就换个后缀，你之前的链接不受影响。\";\n  if(!rec) return head+\"链接。\"+tail;\n  var kind=rec.kind===\"chain\"?\"链式代理\":\"普通转换\";\n  var bits=[];\n  if(rec.kind===\"chain\"){\n    bits.push(\"入口 \"+countItems(rec.entry)+\" 条、出口 \"+countItems(rec.exit)+\" 条\");\n  }else{\n    bits.push(\"共 \"+countItems(rec.url)+\" 条输入\");\n    var h=firstHostOf(rec.url); if(h) bits.push(\"第一条来自 \"+h);\n  }\n  if(rec.created) bits.push(\"生成于 \"+String(rec.created).slice(0,10));\n  return head+kind+\"链接（\"+bits.join(\"，\")+\"）。\"+tail;\n}\nfunction askOverwrite(sec,code,retry,codeInputId){\n  var out=$(sec===\"N\"?\"outN\":\"outC\");out.innerHTML=\"\";\n  var box=document.createElement(\"div\");box.className=\"link-row\";\n  var t=document.createElement(\"div\");t.className=\"tag\";t.textContent=\"这个后缀已经有你的一条链接了\";box.appendChild(t);\n  var u=document.createElement(\"div\");u.className=\"u\";u.style.fontFamily=\"inherit\";u.textContent=\"正在读取这条旧链接的内容…\";box.appendChild(u);\n  var ops=document.createElement(\"div\");ops.className=\"ops\";\n  var b1=document.createElement(\"button\");b1.textContent=\"继续用这个后缀\";b1.onclick=function(){retry()};\n  var b2=document.createElement(\"button\");b2.textContent=\"换个后缀\";b2.onclick=function(){out.style.display=\"none\";var i=$(codeInputId);i.focus();i.select();showErr(sec===\"N\"?\"errN\":\"errC\",\"已取消。换个后缀会生成新地址，你之前的链接不受影响\")};\n  ops.appendChild(b1);ops.appendChild(b2);box.appendChild(ops);out.appendChild(box);out.style.display=\"block\";\n  fetch(\"/api/link/\"+encodeURIComponent(code)).then(function(r){return r.ok?r.json():null}).then(function(rec){u.textContent=describeOld(code,rec)}).catch(function(){u.textContent=describeOld(code,null)});\n}\nvar RM=window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches;\nfunction goState(btn,s){btn.dataset.s=s;if(s===\"busy\"){btn.setAttribute(\"aria-busy\",\"true\")}else{btn.removeAttribute(\"aria-busy\")}}\nfunction flagField(el,jump){\n  if(!el)return;\n  el.classList.remove(\"is-bad\");void el.offsetWidth;el.classList.add(\"is-bad\");\n  if(jump){el.scrollIntoView({behavior:RM?\"auto\":\"smooth\",block:\"center\"});\n  setTimeout(function(){try{el.focus({preventScroll:true})}catch(e){el.focus()}},RM?0:280)}\n  el.addEventListener(\"input\",function h(){el.classList.remove(\"is-bad\");el.removeEventListener(\"input\",h)});\n}\nfunction clearFlags(sec){Array.prototype.forEach.call(sec.querySelectorAll(\".is-bad\"),function(x){x.classList.remove(\"is-bad\")})}\nfunction genN(){attemptN(false)}\nfunction attemptN(force){\n  var it=itemsOf(\"u\");hideErr(\"errN\");clearFlags($(\"secN\"));\n  if(!it.length){showErr(\"errN\",\"先粘贴节点或订阅链接\");flagField($(\"u\"),true);return}\n  var tg=$(\"t\").value, cd=$(\"codeN\").value.trim(), nm=$(\"nameN\").value.trim();\n  var body={target:tg,url:it.join(\"|\")}; if(cd)body.code=cd; if(force)body.force=true; if(nm)body.name=nm;\n  var btn=$(\"goN\");btn.disabled=true;goState(btn,\"busy\");$(\"secN\").classList.add(\"is-busy\");\n  shorten(body).then(function(res){\n    if(res.ok){goState(btn,\"ok\");\n      var url=res.text.trim(), code=extractCode(url);\n      if(code){\n        var rows=[\n          {tag:\"自适应（推荐）\",url:location.origin+\"/c/\"+code},\n          {tag:\"Mihomo\",url:location.origin+\"/m/\"+code,imp:{label:\"一键导入 Clash\",href:\"clash://install-config?url=\"+encodeURIComponent(location.origin+\"/m/\"+code)}},\n          {tag:\"sing-box\",url:location.origin+\"/s/\"+code,imp:{label:\"一键导入 sing-box\",href:\"sing-box://import-remote-profile?url=\"+encodeURIComponent(location.origin+\"/s/\"+code)}},\n          {tag:\"V2Ray\",url:location.origin+\"/v/\"+code},\n          {tag:\"Surge\",url:location.origin+\"/g/\"+code},\n          {tag:\"Loon\",url:location.origin+\"/l/\"+code},\n          {tag:\"Quantumult X\",url:location.origin+\"/q/\"+code}\n        ];\n        render(\"outN\",rows,force?\"已用原后缀更新：订阅地址没有变，客户端下次更新就会拿到新内容\":\"短链里的字母代表格式：/m/ Mihomo、/s/ sing-box、/v/ V2Ray、/g/ Surge、/l/ Loon、/q/ Quantumult X，同一个码改字母就能切换格式，不用重新生成；/c/ 是自适应链接：按来取订阅的客户端自动出对应格式，认不出时按生成时选的格式出。\");\n      }else{\n        render(\"outN\",[{tag:\"订阅链接\",url:url}],force?\"已用原后缀更新：订阅地址没有变，客户端下次更新就会拿到新内容\":\"\");\n      }\n    }else if(cd){\n      if(res.status===409&&!force){askOverwrite(\"N\",cd,function(){attemptN(true)},\"codeN\")}else{showErr(\"errN\",res.text||\"生成失败\");if(cd&&res.status===400)flagField($(\"codeN\"),true)}\n    }else{\n      var base=(tg===\"clash\"||tg===\"singbox\")?\"/conv\":\"/sub\";\n      var u2=location.origin+base+\"?target=\"+tg+\"&url=\"+encodeURIComponent(it.join(\"|\"))+(nm?\"&name=\"+encodeURIComponent(nm):\"\");\n      render(\"outN\",[{tag:\"订阅链接（长链接）\",url:u2}],\"短链服务暂不可用，已生成长链接\");\n    }\n  }).catch(function(){\n    if(cd){showErr(\"errN\",\"生成失败，请稍后再试\")}\n    else{\n      var base=(tg===\"clash\"||tg===\"singbox\")?\"/conv\":\"/sub\";\n      var u2=location.origin+base+\"?target=\"+tg+\"&url=\"+encodeURIComponent(it.join(\"|\"))+(nm?\"&name=\"+encodeURIComponent(nm):\"\");\n      render(\"outN\",[{tag:\"订阅链接（长链接）\",url:u2}],\"短链服务暂不可用，已生成长链接\");\n    }\n  }).finally(function(){\n    if(btn.dataset.s===\"ok\"){setTimeout(function(){goState(btn,\"idle\");btn.disabled=false;$(\"secN\").classList.remove(\"is-busy\")},RM?350:1000)}\n    else{goState(btn,\"idle\");btn.disabled=false;$(\"secN\").classList.remove(\"is-busy\")}\n  });\n}\nfunction genC(){attemptC(false)}\nfunction attemptC(force){\n  var a=itemsOf(\"ein\"), b=itemsOf(\"eout\");hideErr(\"errC\");clearFlags($(\"secC\"));\n  if(!a.length||!b.length){showErr(\"errC\",\"入口和出口都要填\");if(!a.length)flagField($(\"ein\"),true);else if(!b.length)flagField($(\"eout\"),true);if(!a.length&&!b.length)flagField($(\"eout\"),false);return}\n  var tg=$(\"tc\").value, cd=$(\"codeC\").value.trim(), nm=$(\"nameC\").value.trim();\n  var body={target:tg,entry:a.join(\"|\"),exit:b.join(\"|\")}; if(cd)body.code=cd; if(force)body.force=true; if(nm)body.name=nm;\n  var btn=$(\"goC\");btn.disabled=true;goState(btn,\"busy\");$(\"secC\").classList.add(\"is-busy\");\n  shorten(body).then(function(res){\n    if(res.ok){goState(btn,\"ok\");\n      var url=res.text.trim(), code=extractCode(url);\n      if(code){\n        var rows=[\n          {tag:\"自适应（推荐）\",url:location.origin+\"/c/\"+code},\n          {tag:\"Mihomo\",url:location.origin+\"/m/\"+code,imp:{label:\"一键导入 Clash\",href:\"clash://install-config?url=\"+encodeURIComponent(location.origin+\"/m/\"+code)}},\n          {tag:\"sing-box\",url:location.origin+\"/s/\"+code,imp:{label:\"一键导入 sing-box\",href:\"sing-box://import-remote-profile?url=\"+encodeURIComponent(location.origin+\"/s/\"+code)}},\n          {tag:\"Surge\",url:location.origin+\"/g/\"+code},\n          {tag:\"Loon\",url:location.origin+\"/l/\"+code},\n          {tag:\"Quantumult X\",url:location.origin+\"/q/\"+code}\n        ];\n        render(\"outC\",rows,force?\"已用原后缀更新：订阅地址没有变，客户端下次更新就会拿到新内容\":\"\");\n      }else{\n        render(\"outC\",[{tag:\"订阅链接\",url:url}],force?\"已用原后缀更新：订阅地址没有变，客户端下次更新就会拿到新内容\":\"\");\n      }\n    }else if(cd){\n      if(res.status===409&&!force){askOverwrite(\"C\",cd,function(){attemptC(true)},\"codeC\")}else{showErr(\"errC\",res.text||\"生成失败\");if(cd&&res.status===400)flagField($(\"codeC\"),true)}\n    }else{\n      var u2=location.origin+\"/chain?target=\"+tg+\"&entry=\"+encodeURIComponent(a.join(\"|\"))+\"&exit=\"+encodeURIComponent(b.join(\"|\"))+(nm?\"&name=\"+encodeURIComponent(nm):\"\");\n      render(\"outC\",[{tag:\"订阅链接（长链接）\",url:u2}],\"短链服务暂不可用，已生成长链接\");\n    }\n  }).catch(function(){\n    if(cd){showErr(\"errC\",\"生成失败，请稍后再试\")}\n    else{\n      var u2=location.origin+\"/chain?target=\"+tg+\"&entry=\"+encodeURIComponent(a.join(\"|\"))+\"&exit=\"+encodeURIComponent(b.join(\"|\"))+(nm?\"&name=\"+encodeURIComponent(nm):\"\");\n      render(\"outC\",[{tag:\"订阅链接（长链接）\",url:u2}],\"短链服务暂不可用，已生成长链接\");\n    }\n  }).finally(function(){\n    if(btn.dataset.s===\"ok\"){setTimeout(function(){goState(btn,\"idle\");btn.disabled=false;$(\"secC\").classList.remove(\"is-busy\")},RM?350:1000)}\n    else{goState(btn,\"idle\");btn.disabled=false;$(\"secC\").classList.remove(\"is-busy\")}\n  });\n}\n\n// First-run helper: while the rule mirror has never been filled,\n// show a one-tap fill bar. The endpoint is tokenless only in this\n// bootstrap state; the worker also auto-fills in the background.\n(function(){\n  var bar=$(\"fillnote\"); if(!bar)return;\n  function hide(){bar.className=\"hide\"}\n  function check(){\n    fetch(\"/api/rules-status\").then(function(r){return r.json()}).then(function(d){\n      if(!d||d.filled){hide();return}\n      bar.innerHTML=\"\";\n      var s=document.createElement(\"span\");\n      s.textContent=\"规则镜像还没有填充（首次使用需要），不填充生成的配置会缺规则。\";\n      bar.appendChild(s);\n      var b=document.createElement(\"button\");b.textContent=\"立即填充\";\n      function finish(ok){\n        s.textContent=\"规则镜像已填充完成（\"+ok+\" 个文件），可以正常生成了。\";\n        b.textContent=\"完成\";setTimeout(hide,2500);\n      }\n      function poll(n){\n        fetch(\"/api/rules-status\").then(function(r){return r.json()}).then(function(d){\n          if(d&&d.filled&&!d.refreshing){finish(d.status?d.status.ok:0);return}\n          if(n>0){s.textContent=\"正在填充规则镜像，请稍候…\";setTimeout(function(){poll(n-1)},3000)}\n          else check();\n        }).catch(function(){if(n>0)setTimeout(function(){poll(n-1)},3000);else check()});\n      }\n      b.onclick=function(){\n        b.disabled=true;b.textContent=\"填充中…\";\n        fetch(\"/admin/refresh\",{method:\"POST\"}).then(function(r){return r.ok?r.json():null}).then(function(st){\n          if(st&&!st.partial&&typeof st.ok===\"number\")finish(st.ok);\n          else if(st&&st.partial)poll(40);\n          else check();\n        }).catch(function(){b.disabled=false;b.textContent=\"重试填充\"});\n      };\n      bar.appendChild(b);bar.className=\"updatenote\";\n    }).catch(function(){});\n  }\n  check();\n})();\n</script>\n</body>\n</html>\n";
+const PAGE = "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>订阅转换</title>\n\n<style>\n:root{color-scheme:dark}\n*{box-sizing:border-box}\nbody{font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,\"PingFang SC\",\"Microsoft YaHei\",sans-serif;background:#060809;color:#eef6f5;margin:0;padding:24px 16px 40px}\n.wrap{max-width:600px;margin:0 auto}\nh1{font-size:31px;font-weight:800;letter-spacing:.05em;text-align:center;margin:0 0 8px;background:linear-gradient(90deg,#2dd4bf,#3b82f6);-webkit-background-clip:text;background-clip:text;color:transparent}\n.sub{color:#a3bab5;font-size:14px;margin:0;text-align:center}\n.hero{text-align:center;margin:10px 0 22px}\n.hero .logo{width:64px;height:64px}\n.hero-badge{display:inline-block;font-size:11px;letter-spacing:.28em;color:#5eead4;border:1px solid rgba(45,212,191,.45);background:rgba(20,184,166,.10);padding:5px 12px 5px 15px;border-radius:999px;margin-bottom:14px}\n.hero::after{content:\"\";display:block;width:64px;height:3px;border-radius:2px;margin:16px auto 0;background:linear-gradient(90deg,#2dd4bf,#3b82f6)}\n.card{background:#0c1113;border:1px solid #1f2a2f;border-radius:12px;padding:16px;margin-bottom:16px}\n.card h2{font-size:15px;margin:0 0 10px;color:#eef6f5}\n.restore{display:flex;gap:8px}\n.restore input{flex:1}\n.tabs{display:flex;gap:8px;margin-bottom:16px}\n.tabs button{flex:1;padding:11px;border:1px solid #31424a;border-radius:10px;background:#11181b;color:#c3d2d0;font-size:15px;cursor:pointer}\n.tabs button.on{background:linear-gradient(135deg,#14b8a6,#2563eb);color:#fff;border-color:#14b8a6}\nlabel{display:block;margin:16px 0 6px;color:#c3d2d0;font-size:14px}\nlabel:first-of-type{margin-top:4px}\nselect,textarea,input{width:100%;padding:10px;border-radius:8px;border:1px solid #31424a;background:#11181b;color:#eef6f5;font-size:15px}\nselect,textarea,input{transition:box-shadow .3s ease,border-color .3s ease}\nselect:focus,textarea:focus,input:focus{outline:none;border-color:#14b8a6;box-shadow:0 0 0 1.5px #14b8a6,0 0 0 6px rgba(20,184,166,.15)}\ntextarea{resize:vertical;font-family:inherit;line-height:1.5}\n.ta-wrap{position:relative}\n.clear{position:absolute;top:6px;right:6px;padding:3px 10px;border:1px solid #31424a;border-radius:6px;background:#162024;color:#a3bab5;font-size:12px;cursor:pointer}\n.go{margin-top:18px;width:100%;padding:13px;border:0;border-radius:10px;background:linear-gradient(135deg,#14b8a6,#2563eb);color:#fff;font-size:16px;cursor:pointer}\n.go:disabled{opacity:.55;cursor:wait}\n.err{display:none;color:#ef4444;font-size:14px;margin-top:10px}\n.ok{display:none;color:#22c55e;font-size:14px;margin-top:10px}\n.out{margin-top:18px;display:none}\n.link-row{background:#11181b;border:1px solid #1f2a2f;border-radius:10px;padding:12px;margin-top:10px}\n.link-row .tag{font-size:12px;color:#2dd4bf;margin-bottom:6px}\n.link-row .u{word-break:break-all;font-size:13px;color:#eef6f5;font-family:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}\n.link-row .ops{display:flex;gap:8px;margin-top:10px}\n.link-row .ops button,.link-row .ops a{flex:1;padding:9px;border:0;border-radius:8px;background:#1b272c;color:#eef6f5;font-size:14px;text-align:center;text-decoration:none;cursor:pointer}\n.link-row .ops a.imp{background:linear-gradient(135deg,#14b8a6,#2563eb);color:#fff}\n.note{color:#a3bab5;font-size:13px;margin-top:10px;line-height:1.6}\n/* Lucian UX/UI Prompt #008, #244, #434, #438 · MIT License */\n@keyframes ux-shake{15%,85%{transform:translateX(-2px)}30%,70%{transform:translateX(5px)}45%,55%{transform:translateX(-7px)}}\n.is-bad{box-shadow:0 0 0 1.5px #ef4444,0 0 0 6px rgba(239,68,68,.14)!important;border-color:#ef4444!important;animation:ux-shake .45s cubic-bezier(.36,.07,.19,.97)}\n#secN.is-busy textarea,#secN.is-busy select,#secN.is-busy input,#secC.is-busy textarea,#secC.is-busy select,#secC.is-busy input{opacity:.55;pointer-events:none}\n.go{position:relative}\n.go .go-l{display:block;transition:opacity .22s ease,filter .22s ease,transform .3s ease}\n.go[data-s=\"busy\"] .go-l,.go[data-s=\"ok\"] .go-l{opacity:0;filter:blur(4px);transform:scale(.92)}\n.go-sp{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:2.5px solid rgba(255,255,255,.28);border-top-color:#fff;opacity:0;pointer-events:none;animation:ux-spin .75s linear infinite;transition:opacity .2s ease}\n@keyframes ux-spin{to{transform:rotate(360deg)}}\n.go[data-s=\"busy\"] .go-sp{opacity:1;transition-delay:.15s}\n.go-ck{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;fill:none;stroke:#fff;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;opacity:0;transform:scale(.4);pointer-events:none;transition:opacity .2s ease,transform .4s cubic-bezier(.34,1.6,.5,1)}\n.go-ck path{stroke-dasharray:20;stroke-dashoffset:20;transition:stroke-dashoffset .38s ease .12s}\n.go[data-s=\"ok\"]{background:#10b981;animation:ux-pop .5s cubic-bezier(.34,1.7,.5,1)}\n@keyframes ux-pop{40%{transform:scale(1.03)}}\n.go[data-s=\"ok\"] .go-ck{opacity:1;transform:none}\n.go[data-s=\"ok\"] .go-ck path{stroke-dashoffset:0}\n.go-ring{position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 2px #10b981;opacity:0;pointer-events:none}\n.go[data-s=\"ok\"] .go-ring{animation:ux-ring .7s ease .1s}\n@keyframes ux-ring{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(1.12)}}\n.link-row .ops button.cp{display:flex;align-items:center;justify-content:center;gap:6px}\n.cp-ic{position:relative;width:16px;height:16px;flex:none}\n.cp-ic svg{position:absolute;inset:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;transition:opacity .25s ease,transform .5s cubic-bezier(.34,1.45,.64,1)}\n.cp-ic .cp-ok{opacity:0;transform:scale(.4) rotate(-30deg)}\n.cp-ic .cp-ok path{stroke-width:2.6;stroke-dasharray:22;stroke-dashoffset:22;transition:stroke-dashoffset .4s ease .1s}\nbutton.cp.is-copied{background:rgba(16,185,129,.22)!important;color:#4ade80!important}\nbutton.cp.is-copied .cp-i{opacity:0;transform:scale(.4) rotate(30deg)}\nbutton.cp.is-copied .cp-ok{opacity:1;transform:none}\nbutton.cp.is-copied .cp-ok path{stroke-dashoffset:0}\n@media (prefers-reduced-motion: reduce){.is-bad,.go[data-s=\"ok\"],.go[data-s=\"ok\"] .go-ring{animation:none}.go-sp{animation-duration:1.4s}}\n.hide{display:none}\nfooter{color:#5d726d;font-size:13px;margin-top:24px;line-height:1.6}\nfooter a{color:#5eead4}\n.updatenote{display:flex;gap:10px;align-items:center;background:rgba(20,184,166,.12);border:1px solid rgba(45,212,191,.45);color:#eef6f5;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:14px}\n.updatenote a{color:#5eead4}\n.updatenote button{margin-left:auto;background:#1b272c;color:#eef6f5;border:0;border-radius:8px;padding:6px 12px;cursor:pointer}\n/* 结构层 (2.2): 双列 — 主表单左, 恢复卡右轨 */\n.wrap{max-width:860px}\n.wrap>.card{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 16px;margin-bottom:16px}\n.wrap>.card h2{margin:0;font-size:14px;white-space:nowrap}\n.wrap>.card .restore{flex:1;min-width:220px}\n.wrap>.card .err,.wrap>.card .ok{flex-basis:100%;margin-top:2px}\n</style>\n</head>\n<body>\n<div class=\"wrap\">\n<div id=\"updatenote\" class=\"hide\"></div>\n<div id=\"fillnote\" class=\"hide\"></div>\n<header class=\"hero\">\n\n<div class=\"hero-badge\">SUBSCRIPTION CONVERTER</div>\n<h1>订阅转换</h1>\n<p class=\"sub\">把节点、订阅转成客户端能直接用的订阅链接，支持普通转换与链式代理。</p>\n</header>\n\n<div class=\"card\">\n<h2>已有短链？恢复上次的填写</h2>\n<div class=\"restore\">\n<input id=\"rcode\" placeholder=\"粘贴短码或完整链接\">\n<button class=\"go\" style=\"margin-top:0;width:auto;padding:10px 18px\" onclick=\"restore()\">恢复</button>\n</div>\n<div class=\"err\" id=\"rerr\">没找到这个短码</div>\n<div class=\"ok\" id=\"rok\">已恢复到下方表单，可修改后重新生成</div>\n</div>\n\n<div class=\"tabs\">\n<button id=\"tabN\" class=\"on\" onclick=\"mode('n')\">普通转换</button>\n<button id=\"tabC\" onclick=\"mode('c')\">链式代理</button>\n</div>\n\n<div id=\"secN\">\n<label>节点 / 订阅（每行一个，可任意混填）</label>\n<div class=\"ta-wrap\"><textarea id=\"u\" rows=\"6\" placeholder=\"ss://...&#10;trojan://...&#10;https://订阅地址\"></textarea><button class=\"clear\" onclick=\"clr('u')\">清空</button></div>\n<label>目标格式</label>\n<select id=\"t\">\n<option value=\"clash\">Clash / Mihomo</option>\n<option value=\"singbox\">sing-box</option>\n<option value=\"v2ray\">V2Ray</option>\n<option value=\"surge\">Surge</option>\n<option value=\"loon\">Loon</option>\n<option value=\"quanx\">Quantumult X</option>\n</select>\n<label>自定义后缀（可选，不填则随机）</label>\n<input id=\"codeN\" placeholder=\"如 home，只用字母、数字、-、_\">\n<label>订阅名（可选，导入客户端时显示的名字）</label>\n<input id=\"nameN\" placeholder=\"如 UR丹佛\">\n<label>流量（可选，填总量，客户端里会显示额度）</label>\n<input id=\"trafficN\" placeholder=\"如 100G、1TB、500M，不填单位按 GB\">\n<button class=\"go\" id=\"goN\" data-s=\"idle\" onclick=\"genN()\"><span class=\"go-l\">生成转换链接</span><i class=\"go-sp\" aria-hidden=\"true\"></i><svg class=\"go-ck\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m5.5 12.5 4.5 4.5 8.5-9.5\"/></svg><i class=\"go-ring\" aria-hidden=\"true\"></i></button>\n<div class=\"err\" id=\"errN\"></div>\n<div class=\"out\" id=\"outN\"></div>\n</div>\n\n<div id=\"secC\" class=\"hide\">\n<label>入口（每行一个，可混填节点与订阅）</label>\n<div class=\"ta-wrap\"><textarea id=\"ein\" rows=\"4\" placeholder=\"链的第一站，如日本入口节点或入口订阅\"></textarea><button class=\"clear\" onclick=\"clr('ein')\">清空</button></div>\n<label>出口（每行一个，可混填节点与订阅）</label>\n<div class=\"ta-wrap\"><textarea id=\"eout\" rows=\"4\" placeholder=\"链的第二站，如美国出口节点或出口订阅\"></textarea><button class=\"clear\" onclick=\"clr('eout')\">清空</button></div>\n<label>目标格式</label>\n<select id=\"tc\">\n<option value=\"singbox\">sing-box</option>\n<option value=\"clash\">Mihomo / Clash</option>\n<option value=\"surge\">Surge</option>\n<option value=\"loon\">Loon</option>\n<option value=\"quanx\">Quantumult X</option>\n</select>\n<label>自定义后缀（可选，不填则随机）</label>\n<input id=\"codeC\" placeholder=\"如 chain，只用字母、数字、-、_\">\n<label>订阅名（可选，导入客户端时显示的名字）</label>\n<input id=\"nameC\" placeholder=\"如 UR丹佛\">\n<label>流量（可选，填总量，客户端里会显示额度）</label>\n<input id=\"trafficC\" placeholder=\"如 100G、1TB、500M，不填单位按 GB\">\n<button class=\"go\" id=\"goC\" data-s=\"idle\" onclick=\"genC()\"><span class=\"go-l\">生成链式订阅链接</span><i class=\"go-sp\" aria-hidden=\"true\"></i><svg class=\"go-ck\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m5.5 12.5 4.5 4.5 8.5-9.5\"/></svg><i class=\"go-ring\" aria-hidden=\"true\"></i></button>\n<div class=\"err\" id=\"errC\"></div>\n<div class=\"out\" id=\"outC\"></div>\n<p class=\"note\">生成的链接可直接当订阅地址填进客户端，每次更新都会重新按入口到出口串好。短链里的字母代表格式：/m/ Mihomo、/s/ sing-box、/v/ V2Ray、/g/ Surge、/l/ Loon、/q/ Quantumult X，同一个码改字母就能切换格式，不用重新生成；/c/ 是自适应链接：按来取订阅的客户端自动出对应格式，认不出时按生成时选的格式出。</p>\n</div>\n\n<footer>运行在你自己的 Cloudflare 账号上（Workers + KV），订阅内容只保存在你的 KV 中，不经过任何第三方。<br>v1.1.10 · 仓库 <a href=\"https://github.com/dukangalex/subscription-chain-converter-cf\" target=\"_blank\" rel=\"noopener\">GitHub</a> · 频道 <a href=\"https://t.me/AngelaNexus\" target=\"_blank\" rel=\"noopener\">Telegram @AngelaNexus</a></footer>\n</div>\n<script>\nfunction $(id){return document.getElementById(id)}\nfunction mode(m){\n  $(\"secN\").className = m===\"n\" ? \"\" : \"hide\";\n  $(\"secC\").className = m===\"c\" ? \"\" : \"hide\";\n  $(\"tabN\").className = m===\"n\" ? \"on\" : \"\";\n  $(\"tabC\").className = m===\"c\" ? \"on\" : \"\";\n}\nfunction clr(id){$(id).value=\"\";$(id).focus()}\nfunction lines(id){\n  return $(id).value.split(/\\n+/).map(function(s){return s.trim()}).filter(function(s){return s.length>0});\n}\nfunction itemsOf(id){\n  var t=$(id).value.trim();\n  if(t && (t.charAt(0)===\"{\" || /(^|\\n)\\s*proxies\\s*:/.test(t))) return [t];\n  return lines(id);\n}\nfunction showErr(id,msg){var e=$(id);e.textContent=msg;e.style.display=\"block\"}\nfunction hideErr(id){$(id).style.display=\"none\"}\nfunction extractCode(s){\n  s=(s||\"\").trim();\n  if(!s) return \"\";\n  s=s.split(/[?#]/)[0];\n  var parts=s.split(\"/\").filter(function(p){return p.length>0});\n  return parts.length?parts[parts.length-1]:\"\";\n}\nfunction fmtTraffic(b){var u=[\"B\",\"KB\",\"MB\",\"GB\",\"TB\"],i=0;b=+b||0;while(b>=1000&&i<4){b/=1000;i++}return (Math.round(b*10)/10)+u[i]}\nfunction restore(){\n  var code=extractCode($(\"rcode\").value);\n  $(\"rerr\").style.display=\"none\";$(\"rok\").style.display=\"none\";\n  if(!code){$(\"rerr\").style.display=\"block\";flagField($(\"rcode\"),true);return}\n  fetch(\"/api/link/\"+encodeURIComponent(code)).then(function(r){\n    if(!r.ok) throw new Error(\"nf\");\n    return r.json();\n  }).then(function(rec){\n    if(rec.kind===\"chain\"){\n      mode(\"c\");\n      $(\"ein\").value=(rec.entry||\"\").split(\"|\").join(\"\\n\");\n      $(\"eout\").value=(rec.exit||\"\").split(\"|\").join(\"\\n\");\n      if(rec.target) $(\"tc\").value=rec.target;\n      $(\"codeC\").value=code;\n      if(rec.name) $(\"nameC\").value=rec.name;\n      if(rec.traffic) $(\"trafficC\").value=fmtTraffic(rec.traffic);\n    }else{\n      mode(\"n\");\n      $(\"u\").value=(rec.url||\"\").split(\"|\").join(\"\\n\");\n      if(rec.target) $(\"t\").value=rec.target;\n      $(\"codeN\").value=code;\n      if(rec.name) $(\"nameN\").value=rec.name;\n      if(rec.traffic) $(\"trafficN\").value=fmtTraffic(rec.traffic);\n    }\n    $(\"rok\").style.display=\"block\";\n  }).catch(function(){\n    $(\"rerr\").style.display=\"block\";flagField($(\"rcode\"),true);\n  });\n}\nfunction copyText(btn,txt){\n  function done(){btn.classList.add(\"is-copied\");var tx=btn.querySelector(\".cp-tx\");if(tx)tx.textContent=\"已复制\";setTimeout(function(){btn.classList.remove(\"is-copied\");if(tx)tx.textContent=\"复制链接\"},1800)}\n  if(navigator.clipboard&&navigator.clipboard.writeText){\n    navigator.clipboard.writeText(txt).then(done).catch(function(){fallback()});\n  }else{fallback()}\n  function fallback(){\n    var ta=document.createElement(\"textarea\");\n    ta.value=txt;document.body.appendChild(ta);ta.select();\n    try{document.execCommand(\"copy\");done()}catch(e){}\n    document.body.removeChild(ta);\n  }\n}\nfunction linkRow(tag,url,imp){\n  var row=document.createElement(\"div\");row.className=\"link-row\";\n  var t=document.createElement(\"div\");t.className=\"tag\";t.textContent=tag;row.appendChild(t);\n  var u=document.createElement(\"div\");u.className=\"u\";u.textContent=url;row.appendChild(u);\n  var ops=document.createElement(\"div\");ops.className=\"ops\";\n  var cp=document.createElement(\"button\");cp.className=\"cp\";cp.innerHTML=\"<span class=\\\"cp-ic\\\"><svg class=\\\"cp-i\\\" viewBox=\\\"0 0 24 24\\\" aria-hidden=\\\"true\\\"><rect x=\\\"8.5\\\" y=\\\"8.5\\\" width=\\\"11\\\" height=\\\"11\\\" rx=\\\"2.5\\\"/><path d=\\\"M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2\\\"/></svg><svg class=\\\"cp-ok\\\" viewBox=\\\"0 0 24 24\\\" aria-hidden=\\\"true\\\"><path d=\\\"M5.5 12.5l4.2 4.2L18.5 8\\\"/></svg></span><span class=\\\"cp-tx\\\">复制链接</span>\";\n  cp.onclick=function(){copyText(cp,url)};\n  ops.appendChild(cp);\n  var op=document.createElement(\"button\");op.textContent=\"打开链接\";\n  op.onclick=function(){location.href=url};\n  ops.appendChild(op);\n  if(imp){\n    var a=document.createElement(\"a\");a.className=\"imp\";a.textContent=imp.label;a.href=imp.href;\n    ops.appendChild(a);\n  }\n  row.appendChild(ops);\n  return row;\n}\nfunction render(outId,rows,note){\n  var out=$(outId);out.innerHTML=\"\";\n  rows.forEach(function(r){out.appendChild(linkRow(r.tag,r.url,r.imp))});\n  if(note){\n    var n=document.createElement(\"div\");n.className=\"note\";n.textContent=note;out.appendChild(n);\n  }\n  out.style.display=\"block\";\n}\nfunction shorten(body){\n  return fetch(\"/shorten\",{method:\"POST\",headers:{\"Content-Type\":\"application/json\"},body:JSON.stringify(body)})\n    .then(function(r){return r.text().then(function(t){return {ok:r.ok,status:r.status,text:t}})});\n}\nfunction countItems(s){return (s||\"\").split(\"|\").filter(function(x){return x.trim().length>0}).length}\nfunction firstHostOf(s){\n  var f=((s||\"\").split(\"|\")[0]||\"\").split(\"#\")[0];\n  var m=f.match(/^[a-zA-Z][a-zA-Z0-9+.-]*:\\/\\/(?:[^@/?#]*@)?([^/:?#]+)/);\n  return m?m[1]:f.slice(0,40);\n}\nfunction describeOld(code,rec){\n  var head=\"后缀「\"+code+\"」是你之前生成过的一条\";\n  var tail=\"要继续用这个后缀，就点「继续用这个后缀」：会用这次填写的内容更新它，订阅地址保持不变，已经导入的客户端不用改，下次更新就会拿到新内容。不想用就换个后缀，你之前的链接不受影响。\";\n  if(!rec) return head+\"链接。\"+tail;\n  var kind=rec.kind===\"chain\"?\"链式代理\":\"普通转换\";\n  var bits=[];\n  if(rec.kind===\"chain\"){\n    bits.push(\"入口 \"+countItems(rec.entry)+\" 条、出口 \"+countItems(rec.exit)+\" 条\");\n  }else{\n    bits.push(\"共 \"+countItems(rec.url)+\" 条输入\");\n    var h=firstHostOf(rec.url); if(h) bits.push(\"第一条来自 \"+h);\n  }\n  if(rec.created) bits.push(\"生成于 \"+String(rec.created).slice(0,10));\n  return head+kind+\"链接（\"+bits.join(\"，\")+\"）。\"+tail;\n}\nfunction askOverwrite(sec,code,retry,codeInputId){\n  var out=$(sec===\"N\"?\"outN\":\"outC\");out.innerHTML=\"\";\n  var box=document.createElement(\"div\");box.className=\"link-row\";\n  var t=document.createElement(\"div\");t.className=\"tag\";t.textContent=\"这个后缀已经有你的一条链接了\";box.appendChild(t);\n  var u=document.createElement(\"div\");u.className=\"u\";u.style.fontFamily=\"inherit\";u.textContent=\"正在读取这条旧链接的内容…\";box.appendChild(u);\n  var ops=document.createElement(\"div\");ops.className=\"ops\";\n  var b1=document.createElement(\"button\");b1.textContent=\"继续用这个后缀\";b1.onclick=function(){retry()};\n  var b2=document.createElement(\"button\");b2.textContent=\"换个后缀\";b2.onclick=function(){out.style.display=\"none\";var i=$(codeInputId);i.focus();i.select();showErr(sec===\"N\"?\"errN\":\"errC\",\"已取消。换个后缀会生成新地址，你之前的链接不受影响\")};\n  ops.appendChild(b1);ops.appendChild(b2);box.appendChild(ops);out.appendChild(box);out.style.display=\"block\";\n  fetch(\"/api/link/\"+encodeURIComponent(code)).then(function(r){return r.ok?r.json():null}).then(function(rec){u.textContent=describeOld(code,rec)}).catch(function(){u.textContent=describeOld(code,null)});\n}\nvar RM=window.matchMedia(\"(prefers-reduced-motion: reduce)\").matches;\nfunction goState(btn,s){btn.dataset.s=s;if(s===\"busy\"){btn.setAttribute(\"aria-busy\",\"true\")}else{btn.removeAttribute(\"aria-busy\")}}\nfunction flagField(el,jump){\n  if(!el)return;\n  el.classList.remove(\"is-bad\");void el.offsetWidth;el.classList.add(\"is-bad\");\n  if(jump){el.scrollIntoView({behavior:RM?\"auto\":\"smooth\",block:\"center\"});\n  setTimeout(function(){try{el.focus({preventScroll:true})}catch(e){el.focus()}},RM?0:280)}\n  el.addEventListener(\"input\",function h(){el.classList.remove(\"is-bad\");el.removeEventListener(\"input\",h)});\n}\nfunction clearFlags(sec){Array.prototype.forEach.call(sec.querySelectorAll(\".is-bad\"),function(x){x.classList.remove(\"is-bad\")})}\nfunction genN(){attemptN(false)}\nfunction attemptN(force){\n  var it=itemsOf(\"u\");hideErr(\"errN\");clearFlags($(\"secN\"));\n  if(!it.length){showErr(\"errN\",\"先粘贴节点或订阅链接\");flagField($(\"u\"),true);return}\n  var tg=$(\"t\").value, cd=$(\"codeN\").value.trim(), nm=$(\"nameN\").value.trim(), tf=$(\"trafficN\").value.trim();\n  var body={target:tg,url:it.join(\"|\")}; if(cd)body.code=cd; if(force)body.force=true; if(nm)body.name=nm; if(tf)body.traffic=tf;\n  var btn=$(\"goN\");btn.disabled=true;goState(btn,\"busy\");$(\"secN\").classList.add(\"is-busy\");\n  shorten(body).then(function(res){\n    if(res.ok){goState(btn,\"ok\");\n      var url=res.text.trim(), code=extractCode(url);\n      if(code){\n        var rows=[\n          {tag:\"自适应（推荐）\",url:location.origin+\"/c/\"+code},\n          {tag:\"Mihomo\",url:location.origin+\"/m/\"+code,imp:{label:\"一键导入 Clash\",href:\"clash://install-config?url=\"+encodeURIComponent(location.origin+\"/m/\"+code)}},\n          {tag:\"sing-box\",url:location.origin+\"/s/\"+code,imp:{label:\"一键导入 sing-box\",href:\"sing-box://import-remote-profile?url=\"+encodeURIComponent(location.origin+\"/s/\"+code)}},\n          {tag:\"V2Ray\",url:location.origin+\"/v/\"+code},\n          {tag:\"Surge\",url:location.origin+\"/g/\"+code},\n          {tag:\"Loon\",url:location.origin+\"/l/\"+code},\n          {tag:\"Quantumult X\",url:location.origin+\"/q/\"+code}\n        ];\n        render(\"outN\",rows,force?\"已用原后缀更新：订阅地址没有变，客户端下次更新就会拿到新内容\":\"短链里的字母代表格式：/m/ Mihomo、/s/ sing-box、/v/ V2Ray、/g/ Surge、/l/ Loon、/q/ Quantumult X，同一个码改字母就能切换格式，不用重新生成；/c/ 是自适应链接：按来取订阅的客户端自动出对应格式，认不出时按生成时选的格式出。\");\n      }else{\n        render(\"outN\",[{tag:\"订阅链接\",url:url}],force?\"已用原后缀更新：订阅地址没有变，客户端下次更新就会拿到新内容\":\"\");\n      }\n    }else if(cd){\n      if(res.status===409&&!force){askOverwrite(\"N\",cd,function(){attemptN(true)},\"codeN\")}else{showErr(\"errN\",res.text||\"生成失败\");if(cd&&res.status===400)flagField($(\"codeN\"),true)}\n    }else{\n      var base=(tg===\"clash\"||tg===\"singbox\")?\"/conv\":\"/sub\";\n      var u2=location.origin+base+\"?target=\"+tg+\"&url=\"+encodeURIComponent(it.join(\"|\"))+(nm?\"&name=\"+encodeURIComponent(nm):\"\")+(tf?\"&traffic=\"+encodeURIComponent(tf):\"\");\n      render(\"outN\",[{tag:\"订阅链接（长链接）\",url:u2}],\"短链服务暂不可用，已生成长链接\");\n    }\n  }).catch(function(){\n    if(cd){showErr(\"errN\",\"生成失败，请稍后再试\")}\n    else{\n      var base=(tg===\"clash\"||tg===\"singbox\")?\"/conv\":\"/sub\";\n      var u2=location.origin+base+\"?target=\"+tg+\"&url=\"+encodeURIComponent(it.join(\"|\"))+(nm?\"&name=\"+encodeURIComponent(nm):\"\")+(tf?\"&traffic=\"+encodeURIComponent(tf):\"\");\n      render(\"outN\",[{tag:\"订阅链接（长链接）\",url:u2}],\"短链服务暂不可用，已生成长链接\");\n    }\n  }).finally(function(){\n    if(btn.dataset.s===\"ok\"){setTimeout(function(){goState(btn,\"idle\");btn.disabled=false;$(\"secN\").classList.remove(\"is-busy\")},RM?350:1000)}\n    else{goState(btn,\"idle\");btn.disabled=false;$(\"secN\").classList.remove(\"is-busy\")}\n  });\n}\nfunction genC(){attemptC(false)}\nfunction attemptC(force){\n  var a=itemsOf(\"ein\"), b=itemsOf(\"eout\");hideErr(\"errC\");clearFlags($(\"secC\"));\n  if(!a.length||!b.length){showErr(\"errC\",\"入口和出口都要填\");if(!a.length)flagField($(\"ein\"),true);else if(!b.length)flagField($(\"eout\"),true);if(!a.length&&!b.length)flagField($(\"eout\"),false);return}\n  var tg=$(\"tc\").value, cd=$(\"codeC\").value.trim(), nm=$(\"nameC\").value.trim(), tf=$(\"trafficC\").value.trim();\n  var body={target:tg,entry:a.join(\"|\"),exit:b.join(\"|\")}; if(cd)body.code=cd; if(force)body.force=true; if(nm)body.name=nm; if(tf)body.traffic=tf;\n  var btn=$(\"goC\");btn.disabled=true;goState(btn,\"busy\");$(\"secC\").classList.add(\"is-busy\");\n  shorten(body).then(function(res){\n    if(res.ok){goState(btn,\"ok\");\n      var url=res.text.trim(), code=extractCode(url);\n      if(code){\n        var rows=[\n          {tag:\"自适应（推荐）\",url:location.origin+\"/c/\"+code},\n          {tag:\"Mihomo\",url:location.origin+\"/m/\"+code,imp:{label:\"一键导入 Clash\",href:\"clash://install-config?url=\"+encodeURIComponent(location.origin+\"/m/\"+code)}},\n          {tag:\"sing-box\",url:location.origin+\"/s/\"+code,imp:{label:\"一键导入 sing-box\",href:\"sing-box://import-remote-profile?url=\"+encodeURIComponent(location.origin+\"/s/\"+code)}},\n          {tag:\"Surge\",url:location.origin+\"/g/\"+code},\n          {tag:\"Loon\",url:location.origin+\"/l/\"+code},\n          {tag:\"Quantumult X\",url:location.origin+\"/q/\"+code}\n        ];\n        render(\"outC\",rows,force?\"已用原后缀更新：订阅地址没有变，客户端下次更新就会拿到新内容\":\"\");\n      }else{\n        render(\"outC\",[{tag:\"订阅链接\",url:url}],force?\"已用原后缀更新：订阅地址没有变，客户端下次更新就会拿到新内容\":\"\");\n      }\n    }else if(cd){\n      if(res.status===409&&!force){askOverwrite(\"C\",cd,function(){attemptC(true)},\"codeC\")}else{showErr(\"errC\",res.text||\"生成失败\");if(cd&&res.status===400)flagField($(\"codeC\"),true)}\n    }else{\n      var u2=location.origin+\"/chain?target=\"+tg+\"&entry=\"+encodeURIComponent(a.join(\"|\"))+\"&exit=\"+encodeURIComponent(b.join(\"|\"))+(nm?\"&name=\"+encodeURIComponent(nm):\"\")+(tf?\"&traffic=\"+encodeURIComponent(tf):\"\");\n      render(\"outC\",[{tag:\"订阅链接（长链接）\",url:u2}],\"短链服务暂不可用，已生成长链接\");\n    }\n  }).catch(function(){\n    if(cd){showErr(\"errC\",\"生成失败，请稍后再试\")}\n    else{\n      var u2=location.origin+\"/chain?target=\"+tg+\"&entry=\"+encodeURIComponent(a.join(\"|\"))+\"&exit=\"+encodeURIComponent(b.join(\"|\"))+(nm?\"&name=\"+encodeURIComponent(nm):\"\")+(tf?\"&traffic=\"+encodeURIComponent(tf):\"\");\n      render(\"outC\",[{tag:\"订阅链接（长链接）\",url:u2}],\"短链服务暂不可用，已生成长链接\");\n    }\n  }).finally(function(){\n    if(btn.dataset.s===\"ok\"){setTimeout(function(){goState(btn,\"idle\");btn.disabled=false;$(\"secC\").classList.remove(\"is-busy\")},RM?350:1000)}\n    else{goState(btn,\"idle\");btn.disabled=false;$(\"secC\").classList.remove(\"is-busy\")}\n  });\n}\n\n// First-run helper: while the rule mirror has never been filled,\n// show a one-tap fill bar. The endpoint is tokenless only in this\n// bootstrap state; the worker also auto-fills in the background.\n(function(){\n  var bar=$(\"fillnote\"); if(!bar)return;\n  function hide(){bar.className=\"hide\"}\n  function check(){\n    fetch(\"/api/rules-status\").then(function(r){return r.json()}).then(function(d){\n      if(!d||d.filled){hide();return}\n      bar.innerHTML=\"\";\n      var s=document.createElement(\"span\");\n      s.textContent=\"规则镜像还没有填充（首次使用需要），不填充生成的配置会缺规则。\";\n      bar.appendChild(s);\n      var b=document.createElement(\"button\");b.textContent=\"立即填充\";\n      function finish(ok){\n        s.textContent=\"规则镜像已填充完成（\"+ok+\" 个文件），可以正常生成了。\";\n        b.textContent=\"完成\";setTimeout(hide,2500);\n      }\n      function poll(n){\n        fetch(\"/api/rules-status\").then(function(r){return r.json()}).then(function(d){\n          if(d&&d.filled&&!d.refreshing){finish(d.status?d.status.ok:0);return}\n          if(n>0){s.textContent=\"正在填充规则镜像，请稍候…\";setTimeout(function(){poll(n-1)},3000)}\n          else check();\n        }).catch(function(){if(n>0)setTimeout(function(){poll(n-1)},3000);else check()});\n      }\n      b.onclick=function(){\n        b.disabled=true;b.textContent=\"填充中…\";\n        fetch(\"/admin/refresh\",{method:\"POST\"}).then(function(r){return r.ok?r.json():null}).then(function(st){\n          if(st&&!st.partial&&typeof st.ok===\"number\")finish(st.ok);\n          else if(st&&st.partial)poll(40);\n          else check();\n        }).catch(function(){b.disabled=false;b.textContent=\"重试填充\"});\n      };\n      bar.appendChild(b);bar.className=\"updatenote\";\n    }).catch(function(){});\n  }\n  check();\n})();\n</script>\n</body>\n</html>\n";
 
 // ------------------------------------------------------------ utilities
 // Product version; the page footer shows the same literal — keep the
 // two in step when bumping.
-const VERSION = "1.1.8";
+const VERSION = "1.1.10";
 // Throttle for the first-run rule-mirror auto-fill (per isolate).
 let lastAutoFill = 0;
 const _enc = new TextEncoder();
@@ -47875,9 +60642,17 @@ function markChainGroupsClash(cfg) {
          mem.every((m) => entriesC.has(m)))) {
       Object.assign(g, chainParams);
       // Entry-pool groups check one hop (small jitter): switch to
-      // a clearly faster entry sooner. Exit-pool groups keep
-      // tolerance 100 — two-hop jitter would flap them.
-      if (mem.every((m) => entriesC.has(m))) g.tolerance = 50;
+      // a clearly faster entry sooner.
+      if (mem.every((m) => entriesC.has(m))) {
+        g.tolerance = 50;
+      } else {
+        // Exit-pool groups (2026-11-25): the anti-flap caution
+        // (tolerance 100) is superseded by an AngelaMihomo field
+        // test on the official kernel — a black-hole exit took
+        // ~35s to swap out at 20s/100 and ~21s at 15s/50.
+        g.interval = 15;
+        g.tolerance = 50;
+      }
     }
     if (g.name === "默认代理" && Array.isArray(g.proxies) &&
         g.proxies.includes(EXIT_AUTO)) {
@@ -47950,8 +60725,14 @@ function markChainGroupsSingbox(cfg) {
     if (o.type === "urltest" && mem.length &&
         (mem.every((m) => exits.has(m)) ||
          mem.every((m) => entriesS.has(m)))) {
-      o.interval = "20s";
-      o.tolerance = mem.every((m) => entriesS.has(m)) ? 50 : 100;
+      if (mem.every((m) => entriesS.has(m))) {
+        o.interval = "20s";
+        o.tolerance = 50;
+      } else {
+        // Exit pool: 15s/50, see markChainGroupsClash (2026-11-25).
+        o.interval = "15s";
+        o.tolerance = 50;
+      }
     }
     if (o.tag === "默认代理" && Array.isArray(o.outbounds) &&
         o.outbounds.includes(EXIT_AUTO)) {
@@ -49825,9 +62606,14 @@ export default {
 			if (env.GO2SOCKS5) SOCKS5白名单 = [...new Set(SOCKS5白名单.concat(await 整理成数组(env.GO2SOCKS5)))];
 			缓存SOCKS5白名单 = SOCKS5白名单;
 		} else SOCKS5白名单 = 缓存SOCKS5白名单;
+
 		const IPF响应 = await IPF_尝试处理(url, env, request, ctx);
 		if (IPF响应) return IPF响应;
-		if (访问路径 === 'version') {// 版本信息接口
+		if (访问路径 === 'api/v1/session' || 访问路径 === 'api/v1/ws' ||
+			(url.pathname === '/' && url.searchParams.has('bridge') && (request.method === 'GET' || request.method === 'HEAD'))) {
+			const SECRET = 'dd' + userID.replace(/-/g, ''), BOOT = await MD5MD5(userID + url.hostname + 加密秘钥);
+			return 飞机票务处理请求(request, SECRET, BOOT);
+		} else if (访问路径 === 'version') {// 版本信息接口
 			const 请求UUID = (url.searchParams.get('uuid') || '').toLowerCase();
 			if (uuidRegex.test(请求UUID)) {
 				const 目标UUID = String(userID).toLowerCase();
@@ -54580,6 +67366,7 @@ function 获取传输协议配置(配置 = {}) {
 		"xPaddingHeader": 本机标识头,
 		"xPaddingKey": 本机标识键
 	};
+	if (配置.连接复用.启用 === true) 叉混淆JSON.xmux = 配置.连接复用.xmux;
 	return {
 		type: 是gRPC ? (配置.gRPC模式 === 'multi' ? 'grpc&mode=multi' : 'grpc&mode=gun') : (配置.传输协议 === 'xhttp' ? `xhttp&mode=stream-one&extra=${encodeURIComponent(JSON.stringify(叉混淆JSON))}` : 'ws'),
 		路径字段名: 是gRPC ? 'serviceName' : 'path',
@@ -55373,6 +68160,14 @@ async function DoH查询(域名, 记录类型, DoH解析服务 = "https://cloudf
 
 async function 读取config_JSON(env, hostname, userID, UA = "Mozilla/5.0", 重置配置 = false) {
 	const _p = 特征码字典[0];
+	const xmux默认值 = {
+		maxConnections: 4,
+		maxConcurrency: 0,
+		cMaxReuseTimes: 0,
+		hMaxRequestTimes: 0,
+		hMaxReusableSecs: 3600,
+		hKeepAlivePeriod: 0
+	}
 	const host = hostname, Ali_DoH = "https://dns.alidns.com/dns-query", ECH_SNI = "cloudflare-ech.com", 占位符 = '{{IP:PORT}}', 初始化开始时间 = performance.now(), 默认配置JSON = {
 		TIME: new Date().toISOString(),
 		HOST: host,
@@ -55392,6 +68187,10 @@ async function 读取config_JSON(env, hostname, userID, UA = "Mozilla/5.0", 重�
 		ECHConfig: {
 			DNS: Ali_DoH,
 			SNI: ECH_SNI,
+		},
+		连接复用: {
+			启用: false,
+			xmux: xmux默认值
 		},
 		SS: {
 			加密方式: "aes-128-gcm",
@@ -55489,6 +68288,7 @@ async function 读取config_JSON(env, hostname, userID, UA = "Mozilla/5.0", 重�
 		config_JSON = 默认配置JSON;
 	}
 
+	if (!config_JSON.连接复用) config_JSON.连接复用 = { 启用: false, xmux: xmux默认值 };
 	if (!config_JSON.订阅转换配置.SUBLIST) config_JSON.订阅转换配置.SUBLIST = false;
 	if (!config_JSON.订阅转换配置.UDP) config_JSON.订阅转换配置.UDP = false;
 	if (!config_JSON.订阅转换配置.XUDP) config_JSON.订阅转换配置.XUDP = false;
@@ -56420,6 +69220,964 @@ async function html1101(host, 访问IP) {
 </body>
 </html>`;
 }
+
+///////////////////////////////////////////////////////飞机票务入口///////////////////////////////////////////////
+
+const 飞机票务处理请求 = (() => {
+	const CFG = { dnPack: 32768, upPack: 20480, dnMs: 1 };
+
+	const textEncoder = new TextEncoder();
+	const textDecoder = new TextDecoder();
+	const emptyBytes = new Uint8Array(0);
+	const badHeadPrefixes = new Set(["HEAD", "POST", "GET ", "OPTI"]);
+	// @ts-ignore
+	const webCrypto = globalThis.crypto;
+	const hmacKeyCache = new Map();
+	const sessionLeases = new Map();
+
+	const respond = (body = null, status = 404) => new Response(body, { status });
+
+	function toBytes(v) {
+		if (v instanceof Uint8Array && v.constructor === Uint8Array) return v;
+		if (v instanceof ArrayBuffer) return new Uint8Array(v);
+		if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+		throw TypeError();
+	}
+
+	const copyBytes = v => toBytes(v).slice();
+
+	function concatBytes(...args) {
+		const parts = args.filter(v => v?.byteLength).map(toBytes);
+		const out = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
+		let o = 0;
+		for (const part of parts) {
+			out.set(part, o);
+			o += part.byteLength;
+		}
+		return out;
+	}
+
+	function base64UrlEncode(v) {
+		const b = v instanceof Uint8Array ? v : new Uint8Array(v);
+		return btoa(String.fromCharCode(...b)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+	}
+
+	const base64UrlDecode = v => {
+		const s = v.replaceAll("-", "+").replaceAll("_", "/");
+		return Uint8Array.from(atob(s + "=".repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+	};
+
+	const randomBytes = n => webCrypto.getRandomValues(new Uint8Array(n));
+
+	const releaseWindow = st => {
+		const { wake: resume } = st;
+		st.wake = null;
+		resume?.();
+	};
+
+	const isFrameType = t => t === 1 || t === 2 || t === 3 || t === 4 || t === 17;
+
+	function encodeFrame(type, sid, data = emptyBytes) {
+		const payload = toBytes(data);
+		if (!isFrameType(type) || !Number.isInteger(sid) || sid < 0 || sid > 0xffffff) throw RangeError();
+		if (payload.byteLength > 1048576) throw RangeError();
+		const frame = new Uint8Array(8 + payload.byteLength);
+		frame[0] = type;
+		frame[1] = sid >>> 16;
+		frame[2] = sid >>> 8;
+		frame[3] = sid;
+		new DataView(frame.buffer).setUint32(4, payload.byteLength, false);
+		frame.set(payload, 8);
+		return frame;
+	}
+
+	function readFrames(v) {
+		const buf = toBytes(v);
+		const list = [];
+		for (let o = 0; o < buf.byteLength;) {
+			if (buf.byteLength - o < 8) throw Error();
+			const type = buf[o];
+			if (!isFrameType(type)) throw Error();
+			const view = new DataView(buf.buffer, buf.byteOffset + o, buf.byteLength - o);
+			const frameSid = buf[o + 1] << 16 | buf[o + 2] << 8 | buf[o + 3];
+			const n = view.getUint32(4, false);
+			if (n > 1048576) throw Error();
+			const total = 8 + n;
+			if (buf.byteLength - o < total) throw Error();
+			list.push({ type, sid: frameSid, payload: buf.subarray(o + 8, o + total) });
+			o += total;
+			if (list.length > 4096) throw Error();
+		}
+		return list;
+	}
+
+	function validateFrame(frame) {
+		const { type, payload: data } = frame;
+		if (type === 1 || type === 3) {
+			if (data.byteLength) throw Error();
+			return 0;
+		}
+		if (type === 2) {
+			if (!data.byteLength) throw Error();
+			return 0;
+		}
+		if (type === 4) {
+			const buf = toBytes(data);
+			if (buf.byteLength !== 4) throw Error();
+			const n = new DataView(buf.buffer, buf.byteOffset, 4).getUint32(0, false);
+			if (!n) throw Error();
+			return n;
+		}
+		throw Error();
+	}
+
+	function parseClientHead(head) {
+		const modeRaw = new DataView(head.buffer, head.byteOffset, head.byteLength).getUint32(56, true);
+		const mode = modeRaw === 0xefefefef ? 239 : modeRaw === 0xeeeeeeee ? 238 : modeRaw === 0xdddddddd ? 221 : 0;
+		if (!mode) throw Error();
+		const dcRaw = (((head[60] | head[61] << 8) << 16) >> 16);
+		const target = Math.abs(dcRaw) - 1;
+		if (target < 0 || target >= 5) throw Error();
+		return { mode, target, media: dcRaw < 0 };
+	}
+
+	function buildServerHead(mode, target, media) {
+		const head = new Uint8Array(64);
+		do {
+			webCrypto.getRandomValues(head);
+		} while (head[0] === 239 || badHeadPrefixes.has(textDecoder.decode(head.subarray(0, 4))) ||
+			head.subarray(4, 8).every(v => v === 0));
+		head.fill(mode, 56, 60);
+		new DataView(head.buffer).setInt16(60, (target + 1) * (media ? -1 : 1), true);
+		return head;
+	}
+
+	function parseSecret(v, keepTag = false) {
+		const raw = String(v || "").trim().toLowerCase();
+		if (!/^(?:[0-9a-f]{32}|(?:dd|ee|ef)[0-9a-f]{32})$/.test(raw)) throw Error();
+		const hex = keepTag && raw.length === 34 && raw.startsWith("dd") ? raw : raw.slice(-32);
+		return Uint8Array.from({ length: hex.length / 2 }, (_, i) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16));
+	}
+
+	function normalizeHost(v) {
+		const host = String(v || "").trim().toLowerCase().replace(/\.$/, "");
+		const labels = host.split(".");
+		if (!host.includes(".") || host.length > 253 || host.includes(":") ||
+			labels.some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
+			throw Error();
+		}
+		return host;
+	}
+
+	const importHmacKey = (raw, id) => {
+		let key = hmacKeyCache.get(id);
+		if (!key) {
+			key = webCrypto.subtle.importKey("raw", toBytes(raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+			hmacKeyCache.set(id, key);
+		}
+		return key;
+	};
+
+	const hmac = async (key, v) => new Uint8Array(await webCrypto.subtle.sign("HMAC", await key, toBytes(v)));
+
+	async function computeTag(boot, kind, body) {
+		const buf = concatBytes(textEncoder.encode(`${kind}\n`), body);
+		return (await hmac(importHmacKey(textEncoder.encode(boot), `token:${boot}`), buf)).slice(0, 16);
+	}
+
+	async function issueToken(boot, kind, expAt, nonce) {
+		const body = new Uint8Array(16);
+		const expSec = Math.ceil(expAt / 1000);
+		new DataView(body.buffer).setUint32(0, expSec, false);
+		body.set(nonce, 4);
+		const out = new Uint8Array(32);
+		out.set(body);
+		out.set(await computeTag(boot, kind, body), body.byteLength);
+		return base64UrlEncode(out);
+	}
+
+	async function verifyToken(v, boot, kind, raw) {
+		if (typeof v !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(v)) return false;
+		try {
+			raw = base64UrlDecode(v);
+		} catch {
+			return false;
+		}
+		if (raw.byteLength !== 32 || base64UrlEncode(raw) !== v) return false;
+		const headPart = raw.slice(0, 16);
+		const sigPart = raw.slice(headPart.byteLength);
+		const exp = new DataView(headPart.buffer, headPart.byteOffset, headPart.byteLength).getUint32(0, false);
+		if (exp <= Math.floor(Date.now() / 1000)) return false;
+		const expect = await computeTag(boot, kind, headPart);
+		let diff = sigPart.byteLength ^ expect.byteLength;
+		for (let i = 0; i < expect.length; i++) diff |= sigPart[i] ^ expect[i];
+		return diff === 0;
+	}
+
+	const createLease = token => ({
+		expires: new DataView(base64UrlDecode(token).buffer).getUint32(0) * 1000,
+		active: new Set(),
+		used: new Set(),
+		deleted: false,
+	});
+
+	async function matchBridgeRequest(url, secret, acc) {
+		if (url.pathname !== "/" || url.search.length !== 51) return null;
+		const cap = url.search.slice(8);
+		if (url.search !== `?bridge=${cap}` || !/^[A-Za-z0-9_-]{43}$/.test(cap)) return null;
+		const host = normalizeHost(url.hostname);
+		const key = importHmacKey(parseSecret(secret, true), `bridge:${String(secret).trim().toLowerCase()}`);
+		const expect = base64UrlEncode(await hmac(key, textEncoder.encode(`tdesktop-web-proxy-bridge-v1\n${host}`)));
+		if (cap.length !== expect.length) return null;
+		acc = 0;
+		for (let i = 0; i < expect.length; i++) acc |= cap.charCodeAt(i) ^ expect.charCodeAt(i);
+		return acc === 0 ? host : null;
+	}
+
+	function advanceCounter(ctr, n) {
+		let carry = n;
+		for (let i = ctr.length - 1; i >= 0 && carry; i--) {
+			const sum = ctr[i] + (carry & 255);
+			ctr[i] = sum & 255;
+			carry = Math.floor(carry / 256) + Math.floor(sum / 256);
+		}
+		if (carry) throw Error();
+	}
+
+	const createCtrCipher = (key, ctr) => {
+		let iv = copyBytes(ctr);
+		let tail = emptyBytes;
+		const ready = webCrypto.subtle.importKey("raw", toBytes(key), { name: "AES-CTR" }, false, ["encrypt"]);
+		const crypt = async v => {
+			const b = toBytes(v);
+			if (!b.byteLength) return new Uint8Array(0);
+			const aesKey = await ready;
+			if (!tail.byteLength && !(b.byteLength % 16)) {
+				const raw = new Uint8Array(await webCrypto.subtle.encrypt(
+					{ name: "AES-CTR", counter: iv.slice(), length: 128 }, aesKey, b));
+				advanceCounter(iv, b.byteLength / 16);
+				return raw;
+			}
+			if (b.byteLength <= tail.byteLength) {
+				const out = new Uint8Array(b.byteLength);
+				for (let i = 0; i < b.byteLength; i++) out[i] = b[i] ^ tail[i];
+				tail = tail.slice(b.byteLength);
+				return out;
+			}
+			const skip = tail.byteLength ? 16 - tail.byteLength : 0;
+			const counter = iv.slice();
+			if (skip) for (let i = counter.length - 1; i >= 0; i--) if (counter[i]--) break;
+			const end = skip + b.byteLength;
+			const block = new Uint8Array(Math.ceil(end / 16) * 16);
+			block.set(b, skip);
+			const raw = new Uint8Array(await webCrypto.subtle.encrypt(
+				{ name: "AES-CTR", counter, length: 128 }, aesKey, block));
+			tail = raw.slice(end);
+			advanceCounter(iv, block.byteLength / 16 - (skip ? 1 : 0));
+			return raw.subarray(skip, end);
+		};
+		return { crypt };
+	};
+
+	async function createHeaderCipher(head, secret, reverse) {
+		const block = copyBytes(toBytes(head).subarray(8, 56));
+		if (reverse) block.reverse();
+		const aesKey = secret.byteLength
+			? new Uint8Array(await webCrypto.subtle.digest("SHA-256", concatBytes(block.subarray(0, 32), secret)))
+			: block.subarray(0, 32);
+		return createCtrCipher(aesKey, block.subarray(32, 48));
+	}
+
+	async function buildWireHead(head) {
+		const cr = await createHeaderCipher(head, emptyBytes, false);
+		const wire = await cr.crypt(head);
+		wire.set(toBytes(head).subarray(0, 56));
+		return { wire, cipher: cr };
+	}
+
+	async function dialTelegram({ target, media, signal }) {
+		const dc = target + 1;
+		for (const host of [
+			`kws${dc}${media ? "-1" : ""}.web.telegram.org`,
+			`kws${dc}${media ? "" : "-1"}.web.telegram.org`,
+		]) {
+			if (signal?.aborted) throw Error();
+			const endpoint = `wss://${host}/apiws`;
+			let conn;
+			try {
+				conn = createWire(new WebSocket(endpoint, "binary"), 7500, signal);
+				await conn.ready;
+				if (signal?.aborted) throw Error();
+				return conn;
+			} catch (err) {
+				conn?.close();
+				if (signal?.aborted) throw err;
+			}
+		}
+		throw Error();
+	}
+
+	const createWire = (ws, ms, signal) => {
+		const q = [];
+		const wait = [];
+		let h = 0;              // 队列读指针（不用 shift，避免 O(n) 搬移）
+		let qBytes = 0;         // 队列中待读字节总数
+		let closed = false;     // 逻辑关闭（不再收发）
+		let dead = false;       // 彻底销毁（幂等保护）
+		let up = false;         // WebSocket open 事件是否已到达
+		let fault = null;       // 首个错误对象，用于 write 抛出原始原因
+		let pWake = null;       // pack 的聚合等待唤醒器
+		let pNeed;              // pack 期望的字节数（达到即唤醒，不必等定时器）
+		let openTimer;
+		let readyOk;
+		let readyBad;
+		const ready = new Promise((ok, bad) => {
+			readyOk = ok;
+			readyBad = bad;
+		});
+
+		const onAbort = () => {
+			end(Error());
+			close();
+		};
+
+		const onOpen = () => {
+			if (closed) return;
+			if (ws.protocol !== "binary") {
+				end(Error());
+				close();
+				return;
+			}
+			up = true;
+			clearTimeout(openTimer);
+			readyOk(api);
+		};
+
+		const onData = v => {
+			if (closed) return;
+			const b = v instanceof Uint8Array ? v : new Uint8Array(v);
+			if (!b.byteLength) return;
+			const waiter = wait.shift();
+			if (waiter) {
+				waiter.resolve(b);
+			} else {
+				q.push(b);
+				qBytes += b.byteLength;
+				if (pWake && (qBytes >= pNeed || b.byteLength >= CFG.dnPack)) pWake();
+			}
+		};
+
+		const end = (err = null) => {
+			if (closed) return;
+			closed = true;
+			fault = err;
+			clearTimeout(openTimer);
+			signal?.removeEventListener("abort", onAbort);
+			if (!up) readyBad(err || Error());
+			pWake?.();
+			for (const waiter of wait.splice(0)) err ? waiter.reject(err) : waiter.resolve(null);
+		};
+
+		const write = async v => {
+			await ready;
+			if (closed) throw fault || Error();
+			ws.send(toBytes(v));
+		};
+
+		const take = async () => {
+			await ready;
+			if (h < q.length) {
+				const msg = q[h];
+				q[h++] = null;
+				qBytes -= msg.byteLength;
+				trim();
+				return msg;
+			}
+			if (fault) throw fault;
+			if (closed) return null;
+			return new Promise((ok, bad) => wait.push({ resolve: ok, reject: bad }));
+		};
+
+		const pack = async () => {
+			const first = await take();
+			if (dead) return null;
+			if (!first || first.byteLength >= CFG.dnPack) return first;
+			if (!closed && qBytes < CFG.dnPack - first.byteLength) {
+				await new Promise(ok => {
+					pNeed = CFG.dnPack - first.byteLength;
+					const timer = setTimeout(() => pWake?.(), CFG.dnMs);
+					pWake = () => {
+						clearTimeout(timer);
+						pWake = null;
+						ok();
+					};
+				});
+			}
+			if (dead) return null;
+			let n = first.byteLength;
+			let end = h;
+			while (end < q.length && n + q[end].byteLength <= CFG.dnPack) n += q[end++].byteLength;
+			if (end === h) return first;
+			const b = new Uint8Array(n);
+			b.set(first);
+			let o = first.byteLength;
+			while (h < end) {
+				const part = q[h];
+				q[h++] = null;
+				b.set(part, o);
+				o += part.byteLength;
+				qBytes -= part.byteLength;
+			}
+			trim();
+			return b;
+		};
+
+		const trim = () => {
+			if (h === q.length) {
+				q.length = 0;
+				h = 0;
+			} else if (h >= 256 && h * 2 >= q.length) {
+				q.splice(0, h);
+				h = 0;
+			}
+		};
+
+		const close = () => {
+			if (dead) return;
+			dead = true;
+			if (!closed) end();
+			q.length = h = qBytes = 0;
+			try {
+				ws.close(1000);
+			} catch {
+			}
+		};
+
+		const api = {
+			ready, write, readPack: pack, close, get closed() {
+				return closed;
+			}
+		};
+
+		ws.binaryType = "arraybuffer";
+		ws.addEventListener("open", onOpen);
+		ws.addEventListener("message", e => onData(e.data));
+		ws.addEventListener("error", () => end(Error()));
+		ws.addEventListener("close", e => end(e?.code && e.code !== 1000 ? Error() : null));
+		openTimer = setTimeout(() => {
+			end(Error());
+			close();
+		}, ms);
+		signal?.addEventListener("abort", onAbort, { once: true });
+		if (signal?.aborted) onAbort();
+		return api;
+	};
+
+	const createPacketizer = mode => {
+		let tail = emptyBytes;
+		const push = v => {
+			const b = toBytes(v);
+			if (b.byteLength) tail = tail.byteLength ? concatBytes(tail, b) : b;
+			const pkts = [];
+			let o = 0;
+			for (; ;) {
+				const avail = tail.byteLength - o;
+				let hLen;
+				let pLen;
+				if (mode === 239) {
+					if (avail < 1) break;
+					let words = tail[o] & 127;
+					if (words === 127) {
+						if (avail < 4) break;
+						words = tail[o + 1] | tail[o + 2] << 8 | tail[o + 3] << 16;
+						hLen = 4;
+					} else {
+						hLen = 1;
+					}
+					pLen = words * 4;
+				} else {
+					if (avail < 4) break;
+					pLen = new DataView(tail.buffer, tail.byteOffset + o, 4).getUint32(0, true) & 0x7fffffff;
+					hLen = 4;
+				}
+				if (!pLen || pLen > 8388608) throw Error();
+				const total = hLen + pLen;
+				if (avail < total) break;
+				pkts.push(tail.subarray(o, o + total));
+				o += total;
+			}
+			if (o) tail = o === tail.byteLength ? emptyBytes : tail.slice(o);
+			if (tail.byteLength > 8388612) throw Error();
+			return pkts;
+		};
+		const clear = () => {
+			tail = emptyBytes;
+		};
+		return { push, clear };
+	};
+
+	const createStream = ({ secret, emit, onClose }) => {
+		let hdr = emptyBytes;   // 尚未凑满 64 字节的客户端混淆头
+		let cIn = null;         // 客户端 → Worker：解密
+		let cOut = null;        // Worker → 客户端：加密
+		let kIn = null;         // Telegram → Worker：解密
+		let kOut = null;        // Worker → Telegram：加密
+		let peer = null;        // 上游连接（createWire 实例）
+		let pkt = null;         // MTProto 分包器
+		let init = false;       // 混淆头是否已处理完
+		let closed = false;
+		let chain = Promise.resolve();
+		const ac = new AbortController();
+		const pendingWrites = new Set();  // 已入链但尚未被消费的上行作业
+
+		const push = v => {
+			if (closed) return Promise.reject(Error());
+			const job = { bytes: toBytes(v) };
+			pendingWrites.add(job);
+			chain = chain.then(async () => {
+				if (closed) throw Error();
+				if (!job.bytes) return job.result;
+				const jobs = [job];
+				let n = job.bytes.byteLength;
+				for (const next of pendingWrites) {
+					if (next === job) continue;
+					if (n >= CFG.upPack || n + next.bytes.byteLength > CFG.upPack) break;
+					n += next.bytes.byteLength;
+					jobs.push(next);
+				}
+				const b = jobs.length === 1 ? job.bytes : concatBytes(...jobs.map(x => x.bytes));
+				for (const item of jobs) {
+					pendingWrites.delete(item);
+					item.bytes = null;
+				}
+				const out = await feed(b);
+				for (const item of jobs) item.result = out;
+				return out;
+			});
+			return chain;
+		};
+
+		const feed = async b => {
+			if (closed) throw Error();
+			if (init && peer.closed) return false;
+			if (!b.byteLength) return;
+			if (!init) {
+				const need = 64 - hdr.byteLength;
+				if (b.byteLength < need) {
+					hdr = concatBytes(hdr, b);
+					return;
+				}
+				hdr = concatBytes(hdr, b.subarray(0, need));
+				await start();
+				const rest = b.subarray(need);
+				if (rest.byteLength) return write(rest);
+				return;
+			}
+			return write(b);
+		};
+
+		const start = async () => {
+			const raw = hdr;
+			const cr = await createHeaderCipher(raw, secret, false);
+			const plain = await cr.crypt(raw);
+			if (closed) return;
+			const info = parseClientHead(plain);
+			const head = buildServerHead(info.mode, info.target, info.media);
+			const [cw, out, kr] = await Promise.all([
+				createHeaderCipher(raw, secret, true),
+				buildWireHead(head),
+				createHeaderCipher(head, emptyBytes, true),
+			]);
+			if (closed) return;
+			const kws = await dialTelegram({ target: info.target, media: info.media, signal: ac.signal });
+			if (closed) {
+				kws.close();
+				return;
+			}
+			peer = kws;
+			cIn = cr;
+			cOut = cw;
+			kOut = out.cipher;
+			kIn = kr;
+			pkt = createPacketizer(info.mode);
+			await kws.write(out.wire);
+			if (closed) return;
+			hdr = emptyBytes;
+			init = true;
+			pump().catch(() => close());
+		};
+
+		const write = async raw => {
+			if (closed || peer.closed) return false;
+			const plain = await cIn.crypt(raw);
+			if (closed || peer.closed) return false;
+			const pkts = pkt.push(plain);
+			for (let start = 0; start < pkts.length;) {
+				let end = start + 1;
+				let groupLength = pkts[start].byteLength;
+				while (end < pkts.length && groupLength + pkts[end].byteLength <= CFG.upPack) {
+					groupLength += pkts[end++].byteLength;
+				}
+				const first = pkts[start];
+				const b = end === start + 1 ? first : new Uint8Array(first.buffer, first.byteOffset, groupLength);
+				if (closed || peer.closed) return false;
+				const wire = await kOut.crypt(b);
+				for (let o = 0; start < end; start++) {
+					if (closed || peer.closed) return false;
+					const chunkLength = pkts[start].byteLength;
+					try {
+						await peer.write(wire.subarray(o, o + chunkLength));
+					} catch (err) {
+						if (closed || peer.closed) return false;
+						throw err;
+					}
+					o += chunkLength;
+				}
+			}
+		};
+
+		const pump = async () => {
+			while (!closed) {
+				const b = await peer.readPack();
+				if (closed) return;
+				if (!b) return close();
+				const plain = await kIn.crypt(b);
+				if (closed) return;
+				const raw = await cOut.crypt(plain);
+				if (closed) return;
+				await emit(raw);
+			}
+		};
+
+		const close = () => {
+			if (closed) return;
+			closed = true;
+			ac.abort();
+			try {
+				peer?.close();
+			} catch {
+			}
+			for (const job of pendingWrites) job.bytes = null;
+			pendingWrites.clear();
+			hdr = emptyBytes;
+			pkt?.clear();
+			cIn = cOut = kIn = kOut = peer = null;
+			try {
+				onClose();
+			} catch {
+			}
+		};
+
+		return { push, close };
+	};
+
+	const createSession = ({ secret, sid, onClose, lease }) => {
+		let sock = null;
+		let closed = false;
+		let tx = Promise.resolve();  // 下行发送串行化链
+		let cur = null;              // 当前流状态
+
+		const attach = ws => {
+			if (sock || closed) throw Error();
+			sock = ws;
+			ws.accept({ allowHalfOpen: true });
+			ws.binaryType = "arraybuffer";
+			ws.addEventListener("message", e => {
+				if (closed) return;
+				try {
+					onMessage(e.data);
+				} catch {
+					closeSession(1008);
+				}
+			});
+			ws.addEventListener("close", () => closeSession());
+			ws.addEventListener("error", () => closeSession());
+		};
+
+		const onMessage = v => {
+			if (closed) return;
+			if (lease?.deleted) return closeSession(1000);
+			if (typeof v === "string") throw Error();
+			const b = v instanceof Uint8Array ? v : new Uint8Array(v);
+			if (!b.byteLength || b.byteLength > 2097152) throw Error();
+			for (const frame of readFrames(b)) {
+				if (closed) return;
+				const delta = validateFrame(frame);
+				if (frame.sid !== sid || !cur && frame.type !== 1) throw Error();
+				if (frame.type !== 1 && cur?.closed) continue;
+				if (frame.type === 1) openStream();
+				else if (frame.type === 2) acceptData(frame.payload);
+				else if (frame.type === 4) applyWindowGrant(delta);
+				else if (frame.type === 3) endStream(false);
+				else throw Error();
+			}
+		};
+
+		const sendFrame = (type, data = emptyBytes) => {
+			const out = encodeFrame(type, sid, data);
+			const st = type === 2 || type === 4 ? cur : null;
+			tx = tx.then(() => {
+				if (closed) throw Error();
+				if ((type === 2 || type === 4) && (!st || st.closed)) return;
+				sock.send(out);
+			});
+			return tx;
+		};
+
+		const openStream = () => {
+			if (closed) return;
+			if (cur) throw Error();
+			const st = { in: 4194304, out: 4194304, wake: null, closed: false, proxy: null, pItems: 0 };
+			st.proxy = createStream({
+				secret,
+				emit: b => emitDownstream(st, b),
+				onClose: () => {
+					if (!closed && !st.closed) endStream(true);
+				},
+			});
+			cur = st;
+		};
+
+		const acceptData = data => {
+			if (closed || cur?.closed) return;
+			const st = cur;
+			if (!st || st.closed) throw Error();
+			const n = data.byteLength;
+			if (n > st.in || st.pItems >= 16384) throw Error();
+			st.in -= n;
+			st.pItems++;
+			st.proxy.push(data).then(
+				accepted => {
+					releasePending(st);
+					if (closed || st.closed || accepted === false) return;
+					st.in += n;
+					const delta = new Uint8Array(4);
+					new DataView(delta.buffer).setUint32(0, n);
+					sendFrame(4, delta).catch(() => closeSession());
+				},
+				() => {
+					releasePending(st);
+					if (!closed && !st.closed) st.proxy.close();
+				},
+			).catch(() => closeSession());
+		};
+
+		const releasePending = st => {
+			if (st.closed) return;
+			st.pItems--;
+		};
+
+		const emitDownstream = async (st, b) => {
+			for (let o = 0; o < b.byteLength;) {
+				while (!closed && !st.closed && st.out === 0) await new Promise(ok => {
+					st.wake = ok;
+				});
+				if (closed || st.closed) throw Error();
+				const n = Math.min(65536, b.byteLength - o, st.out);
+				st.out -= n;
+				await sendFrame(2, b.subarray(o, o + n));
+				o += n;
+			}
+		};
+
+		const applyWindowGrant = n => {
+			if (closed || cur?.closed) return;
+			const st = cur;
+			if (!st || st.closed) throw Error();
+			st.out = Math.min(0xffffffff, st.out + n);
+			releaseWindow(st);
+		};
+
+		const stopStream = st => {
+			st.closed = true;
+			st.pItems = 0;
+			releaseWindow(st);
+			st.proxy.close();
+		};
+
+		const endStream = notify => {
+			if (closed || cur?.closed) return;
+			const st = cur;
+			if (!st) throw Error();
+			stopStream(st);
+			if (notify) sendFrame(3).then(() => closeSession(), () => closeSession());
+			else closeSession();
+		};
+
+		const closeSession = (code = 1000, reason = "") => {
+			if (closed) return;
+			closed = true;
+			if (cur) stopStream(cur);
+			cur = null;
+			try {
+				sock?.close(code, reason);
+			} catch {
+			}
+			onClose?.();
+			onClose = null;
+		};
+
+		return { attach, close: closeSession };
+	};
+
+	function renderPage(host, boot) {
+		const nonce = base64UrlEncode(randomBytes(18));
+		const page = `<script nonce="__NONCE__">
+(()=>{'use strict'; const origin=__ORIGIN__,boot=__BOOTSTRAP__;
+const aNonce=/^#android=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1]??''; history.replaceState(null,'',location.pathname);
+let init=false,closed=false,port=null,token='',started=false,delSent=false; let qBytes=0,qItems=0;
+const lanes=new Map(),used=new Set(),qMax=33554432,iMax=16384,msgMax=2097152; const laneMax=8388608,laneItems=1024;
+const state=st=>port&&!closed&&port.postMessage({t:'status',state:st});
+const opts=(method,token,body,keepalive)=>({ method,body,keepalive:!!keepalive,mode:'same-origin',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer', headers:{...(token&&{Authorization:'Bearer '+token}),...(body&&{'Content-Type':'application/octet-stream'})} });
+function check(v){ if(!(v instanceof ArrayBuffer)||!v.byteLength||v.byteLength>msgMax)throw Error(); const view=new DataView(v);let o=0,frames=0; while(o<v.byteLength){ if(v.byteLength-o<8||frames++>=4096)throw Error(); const type=view.getUint8(o),n=view.getUint32(o+4),end=o+8+n; if(n>1048576||end>v.byteLength||(type===2&&!n))throw Error(); o=end; } return v; }
+function split(v){ check(v);const view=new DataView(v),out=[];let o=0; while(o<v.byteLength){ const end=o+8+view.getUint32(o+4); out.push(o===0&&end===v.byteLength?v:v.slice(o,end));o=end; } return out; }
+function sid(v){const b=new Uint8Array(v);return (b[1]<<16)|(b[2]<<8)|b[3];}
+function hold(lane,v){ let buffered=0;for(const {ws} of lanes.values())buffered+=ws?.bufferedAmount??0; const own=lane.ws?.bufferedAmount??0; if(qBytes+buffered>qMax-v.byteLength||qItems>=iMax ||lane.bytes+own>laneMax-v.byteLength||lane.items>=laneItems)return false; qBytes+=v.byteLength;qItems++;lane.bytes+=v.byteLength;lane.items++;return true; }
+function free(lane,v){qBytes-=v.byteLength;qItems--;lane.bytes-=v.byteLength;lane.items--;}
+function fail(){ if(closed)return;state('failed');port?.postMessage({t:'close'});close(true); }
+function drop(){ if(delSent||!token)return;delSent=true; fetch(origin+'/api/v1/session',opts('DELETE',token,null,true)).catch(()=>{}); }
+function pump(lane){ const ws=lane.ws; if(closed||lane.done||!ws||ws.readyState!==WebSocket.OPEN||!lane.pending.length)return; if(ws.bufferedAmount>=msgMax){lane.timer ||= setTimeout(()=>{lane.timer=0;pump(lane);},10);return;} try{ const v=lane.pending.shift();ws.send(v);free(lane,v); port.postMessage({t:'traffic',up:v.byteLength,down:0}); if(lane.pending.length)queueMicrotask(()=>pump(lane)); }catch{fail();} }
+function push(v){ try{for(const frame of split(v))pushLane(frame);} catch{fail();} }
+function end(lane,notify){ if(lane.done)return;lane.done=true;if(lane.timer)clearTimeout(lane.timer); qBytes-=lane.bytes;qItems-=lane.items;lane.bytes=lane.items=0;lane.pending.length=0;lanes.delete(lane.id); try{lane.ws?.close();}catch{} if(notify&&port&&!closed){const frame=new ArrayBuffer(8),b=new Uint8Array(frame);b[0]=3;b[1]=lane.id>>>16;b[2]=lane.id>>>8;b[3]=lane.id;port.postMessage(frame,[frame]);} }
+function open(lane){ const target=origin.replace(/^https:/,'wss:')+'/api/v1/ws'; const ws=lane.ws=new WebSocket(target,'tproxy-lane-v1.'+token+'.'+lane.id);ws.binaryType='arraybuffer'; ws.onopen=()=>{if(closed||lane.done){ws.close();return;}lane.opened=true;state('connected');pump(lane);}; ws.onmessage=e=>{ if(closed||lane.done)return; try{ const frames=split(e.data); if(frames.some(frame=>sid(frame)!==lane.id))throw Error(); const ended=frames.some(frame=>new Uint8Array(frame)[0]===3); if(ended)lane.rClosed=true; port.postMessage({t:'traffic',up:0,down:e.data.byteLength});port.postMessage(e.data,[e.data]);state('connected'); if(ended)end(lane,false); }catch{fail();} }; ws.onerror=()=>{}; ws.onclose=()=>{if(closed||lane.done)return;if(!lane.opened){fail();return;}end(lane,!lane.lClosed&&!lane.rClosed);}; }
+function pushLane(v){ const id=sid(v),type=new Uint8Array(v)[0];let lane=lanes.get(id); if(!id)throw Error(); if(!lane&&(type===2||type===3||type===4))return; if(!lane){ if(type!==1||used.has(id)||lanes.size>=128||used.size>=4096)throw Error(); used.add(id);lane={id,ws:null,pending:[],bytes:0,items:0,timer:0,opened:false,done:false,lClosed:false,rClosed:false};lanes.set(id,lane); } if(lane.lClosed)return; if(type===3&&!lane.opened){end(lane,false);return;} if(!hold(lane,v))throw Error(); lane.pending.push(v);if(type===3)lane.lClosed=true; if(token){if(!lane.ws)open(lane);else pump(lane);} }
+async function create(first){ try{ state('connecting'); const res=await fetch(origin+'/api/v1/session',opts('POST',boot,first)); if(res.status!==200||res.headers.get('X-Carrier-Mode')!=='websocket-lanes')throw Error(); token=res.headers.get('X-Session-Token')??''; if(!token)throw Error(); const welcome=await res.arrayBuffer();check(welcome); if(closed){drop();return;} port.postMessage(welcome,[welcome]);state('connected'); for(const lane of lanes.values())if(!lane.ws)open(lane); }catch{fail();} }
+function close(notify){ if(closed)return;closed=true; for(const lane of [...lanes.values()])end(lane,false);used.clear(); if(notify)drop(); port?.close(); }
+function start(next){ init=true;port=next; port.onmessage=msg=>{ const data=msg.data; if(data instanceof ArrayBuffer){ if(!started){ try{check(data);}catch{fail();return;} started=true;create(data); }else push(data); }else if(data&&data.t==='close')close(true); }; port.start();state('connecting'); }
+addEventListener('message',e=>{ if(init||e.source!==parent||e.data===null||typeof e.data!=='object')return; const keys=Object.keys(e.data).sort(); if(keys.length!==2||keys[0]!=='t'||keys[1]!=='v'||e.data.t!=='tproxy-init'||e.data.v!==1||e.ports.length!==1)return; let src;try{src=new URL(e.origin);}catch{return;} if(src.protocol!=='http:'||src.hostname!=='127.0.0.1'||!src.port||src.origin!==e.origin)return; start(e.ports[0]); }); const android=globalThis.TelegramWebProxy;
+if(!init&&aNonce&&android&&typeof android.postMessage==='function'){ const aPort={onmessage:null,start(){},close(){android.onmessage=null;},postMessage(v){ if(v instanceof ArrayBuffer){for(const frame of split(v))android.postMessage(frame);} else android.postMessage(JSON.stringify(v)); }}; android.onmessage=e=>{ let data=e.data;if(typeof data==='string'){try{data=JSON.parse(data);}catch{return;}} aPort.onmessage?.({data}); }; start(aPort);android.postMessage(JSON.stringify({t:'tproxy-android-init',v:1,nonce:aNonce})); } addEventListener('pagehide',()=>close(true),{once:true}); })();
+</script>`
+			.replaceAll("__NONCE__", nonce)
+			.replace("__ORIGIN__", JSON.stringify(`https://${host}`))
+			.replace("__BOOTSTRAP__", JSON.stringify(String(boot)));
+		const csp = `default-src 'none'; base-uri 'none'; child-src 'none'; connect-src 'self' wss://${host}; font-src 'none'; form-action 'none'; frame-ancestors http://127.0.0.1:*; frame-src 'none'; img-src 'none'; manifest-src 'none'; media-src 'none'; object-src 'none'; script-src 'nonce-${nonce}'; style-src 'none'; worker-src 'none'; sandbox allow-same-origin allow-scripts`;
+		return { body: page, csp };
+	}
+
+	const handleRequest = async (req, secret, boot) => {
+		const url = new URL(req.url);
+		const { pathname: path, origin } = url;
+		const { method, headers } = req;
+
+		let cfg;
+		try {
+			const s = String(secret || "").trim();
+			const b = String(boot || "").trim();
+			if (!s || !b) throw Error();
+			cfg = { secret: s, key: parseSecret(s), boot: b };
+		} catch {
+			return ["/", "/api/v1/session", "/api/v1/ws"].includes(path) ? respond(null, 500) : respond();
+		}
+
+		if (path === "/" && (method === "GET" || method === "HEAD")) {
+			let host = null;
+			if (method === "GET") {
+				try {
+					host = await matchBridgeRequest(url, cfg.secret);
+				} catch {
+				}
+			}
+			if (host) {
+				const boot = await issueToken(cfg.boot, "bootstrap", Date.now() + 120000, randomBytes(12));
+				const page = renderPage(host, boot);
+				return new Response(page.body, {
+					status: 200,
+					headers: {
+						"Content-Type": "text/html; charset=utf-8",
+						"Content-Security-Policy": page.csp,
+						"Cache-Control": "no-store",
+						"Referrer-Policy": "no-referrer",
+						"X-Content-Type-Options": "nosniff",
+						"Permissions-Policy": "accelerometer=(), autoplay=(), camera=(), clipboard-read=(), clipboard-write=(), display-capture=(), encrypted-media=(), fullscreen=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), web-share=(), xr-spatial-tracking=()",
+					},
+				});
+			}
+			return new Response(
+				method === "HEAD" ? null : "<!doctype html><meta charset=\"utf-8\"><title>Connection</title>",
+				{ status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } },
+			);
+		}
+
+		if (path === "/api/v1/session") {
+			const auth = /^Bearer ([^\s]+)$/.exec(headers.get("Authorization") || "")?.[1] ?? null;
+			if (method === "DELETE") {
+				if (!auth || !(await verifyToken(auth, cfg.boot, "session"))) return respond();
+				let lease = sessionLeases.get(auth);
+				if (!lease) sessionLeases.set(auth, lease = createLease(auth));
+				lease.deleted = true;
+				return respond(null, 204);
+			}
+			if (method !== "POST" || !auth ||
+				headers.get("Content-Type")?.trim().toLowerCase() !== "application/octet-stream") return respond();
+			if (!(auth === cfg.boot || (await verifyToken(auth, cfg.boot, "bootstrap")))) return respond();
+			try {
+				const body = new Uint8Array(await req.arrayBuffer());
+				if (body.byteLength !== 9 || body[0] !== 16 || body[1] || body[2] || body[3] ||
+					new DataView(body.buffer, body.byteOffset, body.byteLength).getUint32(4, false) !== 1 || body[8] !== 1) {
+					throw Error();
+				}
+				const token = await issueToken(cfg.boot, "session", Date.now() + 300000, randomBytes(12));
+				return new Response(encodeFrame(17, 0), {
+					status: 200,
+					headers: {
+						"Content-Type": "application/octet-stream",
+						"Cache-Control": "no-store",
+						"X-Session-Token": token,
+						"X-Carrier-Mode": "websocket-lanes",
+					},
+				});
+			} catch {
+				return respond();
+			}
+		}
+
+		if (path !== "/api/v1/ws" || method !== "GET" ||
+			headers.get("Upgrade")?.toLowerCase() !== "websocket" ||
+			headers.has("Origin") && headers.get("Origin") !== origin) {
+			return respond();
+		}
+
+		const offers = (headers.get("Sec-WebSocket-Protocol") ?? "").split(",").map(v => v.trim()).filter(Boolean);
+		const proto = offers.length === 1 ? offers[0] : null;
+		const parts = proto?.split(".") ?? [];
+		const [kind, token = "", id] = parts;
+		const sid = Number(id);
+		if (parts.length !== 3 || kind !== "tproxy-lane-v1" || !/^[1-9][0-9]{0,7}$/.test(id) ||
+			sid > 0xffffff || !(await verifyToken(token, cfg.boot, "session"))) {
+			return respond();
+		}
+
+		const now = Date.now();
+		for (const [key, candidate] of sessionLeases) {
+			if (candidate.expires <= now && !candidate.active.size) sessionLeases.delete(key);
+		}
+		let lease = sessionLeases.get(token);
+		if (!lease) {
+			if (sessionLeases.size >= 4096) return respond(null, 503);
+			sessionLeases.set(token, lease = createLease(token));
+		}
+		if (lease.deleted || lease.used.has(sid) || lease.active.size >= 128 || lease.used.size >= 4096) {
+			return respond(null, 409);
+		}
+		lease.used.add(sid);
+		lease.active.add(sid);
+
+		const sess = createSession({ secret: cfg.key, sid, lease, onClose: () => lease.active.delete(sid) });
+		const { 0: client, 1: server } = new WebSocketPair();
+		try {
+			sess.attach(server);
+		} catch {
+			sess.close();
+			return respond(null, 409);
+		}
+		return new Response(null, {
+			status: 101,
+			webSocket: client,
+			headers: { "Sec-WebSocket-Protocol": proto, "Sec-WebSocket-Extensions": "" },
+		});
+	};
+	return handleRequest;
+})();
 
 /*
 
