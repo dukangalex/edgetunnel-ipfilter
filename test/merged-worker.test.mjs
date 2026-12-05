@@ -866,3 +866,80 @@ test('订阅转换 (CHN): 远控工具组 DIRECT + 订阅名双头', async () =>
         globalThis.fetch = prevFetch;
     }
 });
+
+test('订阅转换 (CHN): 流量响应头 + 链式出口组收紧 15/50 (3.1.29)', async () => {
+    const kvStore = {};
+    const env = {
+        UUID: '11111111-2222-4333-8444-555555555555',
+        KV: {
+            async get(k, opts) {
+                const v = kvStore[k];
+                if (v === undefined) return null;
+                if (opts && opts.type === 'arrayBuffer') return v instanceof ArrayBuffer ? v : new TextEncoder().encode(String(v)).buffer;
+                return typeof v === 'string' ? v : null;
+            },
+            async put(k, v) { kvStore[k] = v; },
+        },
+    };
+    const ctx = { waitUntil() {} };
+    const reqT = (path, init) => {
+        const r = new Request('https://x.test' + path, init);
+        Object.defineProperty(r, 'cf', { value: { colo: 'NRT', country: 'JP' } });
+        return r;
+    };
+    const prevFetch = globalThis.fetch;
+    const exitText = [CHN_VLESS('exit1.example.com', '🇯🇵 日本-出口'), CHN_VLESS('exit2.example.com', '🇺🇸 美国-出口')].join('\n');
+    const entryText = [CHN_VLESS('entry1.example.com', '🇭🇰 香港-入口')].join('\n');
+    globalThis.fetch = async (input) => {
+        const u = typeof input === 'string' ? input : input.url;
+        if (u.startsWith('https://subs.test/exit')) return new Response(Buffer.from(exitText, 'utf8').toString('base64'), { status: 200 });
+        if (u.startsWith('https://subs.test/entry')) return new Response(Buffer.from(entryText, 'utf8').toString('base64'), { status: 200 });
+        if (u.includes('raw.githubusercontent.com')) return new Response(new Uint8Array(256).fill(7), { status: 200 });
+        return new Response('not found', { status: 404 });
+    };
+    const groupBlock = (text, name) => {
+        const i = text.indexOf('name: ' + name);
+        assert.ok(i >= 0, '应有组定义 ' + name);
+        return text.slice(i, i + 400);
+    };
+    try {
+        // 流量: 短链存字节数, 取用带 subscription-userinfo 头
+        const shorten = await worker.fetch(reqT('/shorten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'clash', url: 'https://subs.test/exit', traffic: '100G' }) }), env, ctx);
+        assert.equal(shorten.status, 200);
+        const code = (await shorten.text()).split('/c/')[1];
+        assert.ok(code, '应返回 /c/ 短链');
+        const info = await worker.fetch(reqT('/api/link/' + code), env, ctx);
+        assert.equal(JSON.parse(await info.text()).traffic, 100000000000, '记录应存流量字节数 (100G 十进制)');
+        const via = await worker.fetch(reqT('/m/' + code, { headers: { 'User-Agent': 'ClashMeta/1.19' } }), env, ctx);
+        assert.equal(via.status, 200);
+        assert.equal(via.headers.get('subscription-userinfo'), 'upload=0; download=0; total=100000000000', '取用应带流量头');
+        await via.text();
+
+        // 同内容重生成带新流量: 同一短码, 记录同步新值
+        const again = await worker.fetch(reqT('/shorten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'clash', url: 'https://subs.test/exit', traffic: '1TB' }) }), env, ctx);
+        assert.equal((await again.text()).split('/c/')[1], code, '同内容应命中同一短链');
+        const info2 = await worker.fetch(reqT('/api/link/' + code), env, ctx);
+        assert.equal(JSON.parse(await info2.text()).traffic, 1000000000000, '重生成带流量应同步到旧记录');
+
+        // 长链 traffic 参数; 不带则无头
+        const named = await worker.fetch(reqT('/conv?target=clash&url=' + encodeURIComponent('https://subs.test/exit') + '&traffic=500M'), env, ctx);
+        assert.equal(named.headers.get('subscription-userinfo'), 'upload=0; download=0; total=500000000', '长链 traffic 参数应带头');
+        await named.text();
+        const plain = await worker.fetch(reqT('/conv?target=clash&url=' + encodeURIComponent('https://subs.test/exit')), env, ctx);
+        assert.equal(plain.headers.get('subscription-userinfo'), null, '不填流量不应带头');
+        await plain.text();
+
+        // 链式出口组收紧: 出口 15/50, 入口维持 20/50
+        const chain = await worker.fetch(reqT('/chain?target=clash&entry=' + encodeURIComponent('https://subs.test/entry') + '&exit=' + encodeURIComponent('https://subs.test/exit')), env, ctx);
+        assert.equal(chain.status, 200);
+        const chainText = await chain.text();
+        const exitBlock = groupBlock(chainText, '⛓ 出口优选');
+        assert.ok(exitBlock.includes('interval: 15'), '出口组检测间隔应为 15');
+        assert.ok(exitBlock.includes('tolerance: 50'), '出口组容差应为 50');
+        const entryBlock = groupBlock(chainText, '⛓ 入口优选');
+        assert.ok(entryBlock.includes('interval: 20'), '入口组检测间隔应维持 20');
+        assert.ok(entryBlock.includes('tolerance: 50'), '入口组容差应为 50');
+    } finally {
+        globalThis.fetch = prevFetch;
+    }
+});

@@ -1,3 +1,16 @@
+## [integration 3.1.29] - 2026-12-05
+
+### New upstream base (Beta2.1 + Telegram proxy bridge), traffic quota field, tighter chain exit failover
+
+- The vendored edgetunnel base advances from the 2026-10-08 snapshot to upstream b5bcc064 (2026-11-26): the Beta2.1 connection-reuse (xmux) config section (off by default; maxConnections 4, maxConcurrency 0, cMaxReuseTimes 0, hMaxRequestTimes 0, hMaxReusableSecs 3600, hKeepAlivePeriod 0) with its admin-page section, the xPaddingKey format fix, and the Telegram proxy bridge module (WebSocket session bridge: api/v1/session, api/v1/ws, /?bridge, HMAC token check; upstream credits ToiCF/CF-Workers-TGProxy). Existing proxy paths are unchanged.
+- Traffic quota (syncing the standalone converter v1.1.9): both convert forms take an optional traffic amount (e.g. 100G, 1TB, 500M; a bare number is GB, decimal units); it is stored on the short-link record (not part of its identity; re-generating the same content with a new amount updates the stored record) and served subscriptions carry a subscription-userinfo header (upload=0; download=0; total=<bytes>) so clients can display the quota; the long links /sub, /conv and /chain accept ?traffic= too. Unset means no header, exactly as before. Only the total is reported — used traffic is always 0, the converter cannot measure it.
+- Chain exit failover tightened (syncing the standalone converter v1.1.10): in chain configs, url-test / fallback / load-balance groups whose members are all exits now health-check every 15 s with tolerance 50 (was 20 s / 100); entry groups stay at 20 s / 50. Based on AngelaMihomo-side measurements on the official kernel: a black-hole exit took ~35 s to swap out at 20 s/100 and ~21 s at 15 s/50.
+- Data: data/best-cf-tools.json refreshed from upstream (project stars/forks and stats timestamps only).
+- 基线推进：内置 edgetunnel 基线由 2026-10-08 快照进到上游 b5bcc064（2026-11-26）——Beta2.1「连接复用」（xmux）配置段（默认关闭，含后台页对应区块）与 xPaddingKey 格式修复、飞机代理模块（WebSocket 会话桥接 api/v1/session、api/v1/ws、/?bridge，HMAC 令牌校验；上游致谢 ToiCF/CF-Workers-TGProxy）；既有代理路径不变。
+- 流量填写项（同步独立版 v1.1.9）：普通/链式表单在订阅名下方加可选「流量」（如 100G、1TB、500M，不写单位按 GB，十进制）；随短链记录存储（不进 identity 判定，同内容重生成带新值则同步到旧记录），取订阅时响应头带 subscription-userinfo（total=字节数）供客户端显示额度；长链 /sub、/conv、/chain 支持 traffic 参数。不填则不带头、行为与从前一致。只报总量，已用恒为 0（转换器无从统计真实用量）。
+- 链式出口组优选收紧（同步独立版 v1.1.10）：链式配置里成员全为出口的 url-test／故障转移／负载均衡组，检测间隔 20 秒→15 秒、容差 100→50；入口组维持 20 秒／50。依据 AngelaMihomo 侧官方内核实测：黑洞出口在 20 秒/100 下约 35 秒才换点，15 秒/50 下约 21 秒。
+- 数据：data/best-cf-tools.json 按上游刷新（仅星数/forks 与统计时间）。
+
 ## [integration 3.1.28] - 2026-11-24
 
 ### Convert and IP-filter pages gain the angela-uxui interaction quartet
