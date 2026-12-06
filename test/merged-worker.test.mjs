@@ -943,3 +943,175 @@ test('订阅转换 (CHN): 流量响应头 + 链式出口组收紧 15/50 (3.1.29)
         globalThis.fetch = prevFetch;
     }
 });
+
+test('订阅转换 (CHN): XHTTP 节点捕获/原生/降级/回带 (3.1.30)', async () => {
+    const kvStore = {};
+    const mkEnv = (extra) => ({
+        UUID: '11111111-2222-4333-8444-555555555555',
+        KV: {
+            async get(k, opts) {
+                const v = kvStore[k];
+                if (v === undefined) return null;
+                if (opts && opts.type === 'arrayBuffer') return v instanceof ArrayBuffer ? v : new TextEncoder().encode(String(v)).buffer;
+                return typeof v === 'string' ? v : null;
+            },
+            async put(k, v) { kvStore[k] = v; },
+        },
+        ...extra,
+    });
+    const ctx = { waitUntil() {} };
+    const reqT = (path, init) => {
+        const r = new Request('https://x.test' + path, init);
+        Object.defineProperty(r, 'cf', { value: { colo: 'NRT', country: 'JP' } });
+        return r;
+    };
+    const XHTTP_LINK = 'vless://11111111-2222-4333-8444-555555555555@xhttp.example.com:443?security=tls&type=xhttp&path=%2Ftestpath&host=cdn.example.com&mode=stream-one&extra=%7B%22xmux%22%3A%7B%22maxConnections%22%3A4%2C%22hMaxRequestTimes%22%3A600%7D%2C%22xPaddingObfsMode%22%3Atrue%2C%22xPaddingKey%22%3A%22_555555%22%2C%22xPaddingHeader%22%3A%22999999%22%2C%22xPaddingPlacement%22%3A%22queryInHeader%22%2C%22xPaddingMethod%22%3A%22tokenish%22%7D&alpn=h2&sni=xhttp.example.com#XHTTPTest';
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = async (input) => {
+        const u = typeof input === 'string' ? input : input.url;
+        if (u.startsWith('https://subs.test/xhttp')) return new Response(XHTTP_LINK, { status: 200 });
+        if (u.includes('raw.githubusercontent.com')) return new Response(new Uint8Array(256).fill(7), { status: 200 });
+        return new Response('not found', { status: 404 });
+    };
+    try {
+        // 默认 (开关关): Clash 输出降级为 WS, path/host 完整, 无 xhttp-opts
+        const off = await worker.fetch(reqT('/conv?target=clash&url=' + encodeURIComponent('https://subs.test/xhttp')), mkEnv({}), ctx);
+        assert.equal(off.status, 200);
+        const offText = await off.text();
+        assert.ok(offText.includes('network: ws'), '默认应降级为 ws');
+        assert.ok(offText.includes('ws-opts') && offText.includes('path: /testpath') && offText.includes('Host: cdn.example.com'), '降级应保留 path/host');
+        assert.ok(!offText.includes('xhttp-opts'), '默认不应出现 xhttp-opts');
+
+        // 开关开: Clash 输出原生 xhttp 节点 (含 reuse-settings 与 alpn)
+        const on = await worker.fetch(reqT('/conv?target=clash&url=' + encodeURIComponent('https://subs.test/xhttp')), mkEnv({ XHTTP_CLASH: '1' }), ctx);
+        assert.equal(on.status, 200);
+        const onText = await on.text();
+        assert.ok(onText.includes('network: xhttp'), '开启时应保留 network: xhttp');
+        assert.ok(onText.includes('xhttp-opts'), '开启时应有 xhttp-opts');
+        assert.ok(onText.includes('path: /testpath') && onText.includes('host: cdn.example.com') && onText.includes('mode: packet-up'), 'xhttp-opts 应含 path/host/mode (原生保留时 mode 统一改写为 packet-up, 见 3.1.31)');
+        assert.ok(onText.includes('max-connections: 4') && onText.includes('h-max-request-times: 600'), 'xmux 应映射为 reuse-settings');
+        assert.ok(onText.includes('no-grpc-header: true'), '必须关掉 grpc 内容类型头: CF 边缘会 403 掉 application/grpc 的 POST, XHTTP 根本到不了 Worker');
+        assert.ok(onText.includes('x-padding-obfs-mode: true'), 'x-padding-obfs-mode 必须开启, 否则 Mihomo 忽略 key/header/placement 改用默认 Referer 填充');
+        assert.ok(onText.includes('x-padding-key: _555555') && onText.includes('queryInHeader') && onText.includes('tokenish'), 'padding 特征字段应映射为 x-padding-* (服务端靠它路由到 XHTTP 处理)');
+        assert.ok(onText.includes('- h2'), '应带 alpn h2');
+
+        // sing-box: 永远降级为 ws 传输 (sing-box 无 XHTTP)
+        const sb = await worker.fetch(reqT('/conv?target=singbox&url=' + encodeURIComponent('https://subs.test/xhttp')), mkEnv({ XHTTP_CLASH: '1' }), ctx);
+        assert.equal(sb.status, 200);
+        const sbJson = JSON.parse(await sb.text());
+        const leaf = sbJson.outbounds.find((o) => o.type === 'vless');
+        assert.ok(leaf && leaf.transport && leaf.transport.type === 'ws' && leaf.transport.path === '/testpath', 'sing-box 应降级为 ws 传输');
+        assert.equal((leaf.transport.headers || {}).Host, 'cdn.example.com');
+
+        // v2ray 分享链接: xhttp 参数完整回带
+        const v2 = await worker.fetch(reqT('/conv?target=v2ray&url=' + encodeURIComponent('https://subs.test/xhttp')), mkEnv({}), ctx);
+        assert.equal(v2.status, 200);
+        const v2Text = Buffer.from(await v2.text(), 'base64').toString('utf8');
+        assert.ok(v2Text.includes('type=xhttp') && v2Text.includes('path=%2Ftestpath') && v2Text.includes('mode=packet-up') && v2Text.includes('host=cdn.example.com'), '分享链接应回带 xhttp 参数 (mode 改写为 packet-up)');
+        assert.ok(v2Text.includes('extra=') && decodeURIComponent(v2Text.split('extra=')[1].split('&')[0]).includes('"maxConnections":4'), '分享链接 extra 应含 xmux');
+        assert.ok(decodeURIComponent(v2Text.split('extra=')[1].split('&')[0]).includes('"xPaddingKey":"_555555"'), '分享链接 extra 应回带 padding 特征');
+
+        // 链式 + 开关开: 入口/出口都保留原生 xhttp
+        const chain = await worker.fetch(reqT('/chain?target=clash&entry=' + encodeURIComponent('https://subs.test/xhttp') + '&exit=' + encodeURIComponent('https://subs.test/xhttp')), mkEnv({ XHTTP_CLASH: '1' }), ctx);
+        assert.equal(chain.status, 200);
+        const chainText = await chain.text();
+        assert.ok(chainText.includes('network: xhttp') && chainText.includes('xhttp-opts') && chainText.includes('dialer-proxy'), '链式开启时应保留原生 xhttp 并带 dialer-proxy');
+    } finally {
+        globalThis.fetch = prevFetch;
+    }
+});
+
+test('Free CPU 保护: 配置解析与预算计入 (3.1.30)', async () => {
+    const ctx = { waitUntil() {} };
+    const reqT = (path, env) => {
+        const r = new Request('https://x.test' + path);
+        Object.defineProperty(r, 'cf', { value: { colo: 'NRT', country: 'JP' } });
+        return worker.fetch(r, env, ctx);
+    };
+    const baseEnv = { ADMIN: 'test-admin-pass', UUID: '11111111-2222-4333-8444-555555555555' };
+    // 关 (默认): 钩子存在但连接预算为 null (零行为变化的前提)
+    await reqT('/ips-ui', baseEnv);
+    const hook = globalThis.__IPF_测试钩子;
+    assert.ok(hook && typeof hook.IPF_解析FreeCPU === 'function', '测试钩子应暴露 Free CPU 逻辑');
+    assert.equal(hook.IPF_解析FreeCPU({}), null, '未设 FREECPU 应为关');
+    assert.equal(hook.IPF_解析FreeCPU({ FREECPU: '0' }), null, 'FREECPU=0 应为关');
+    assert.deepEqual(hook.IPF_解析FreeCPU({ FREECPU: '1' }), { 字节: 33554432, 块: 4096 }, '默认预算应为 32MiB/4096');
+    assert.deepEqual(hook.IPF_解析FreeCPU({ FREECPU: 'true', FREECPU_BYTES: '1000', FREECPU_CHUNKS: '3' }), { 字节: 1000, 块: 3 }, '变量覆盖应生效');
+    assert.deepEqual(hook.IPF_解析FreeCPU({ FREECPU: '1', FREECPU_BYTES: '-5', FREECPU_CHUNKS: 'abc' }), { 字节: 33554432, 块: 4096 }, '非法值应回落默认');
+    const w0 = {};
+    assert.equal(hook.IPF_连接预算(w0), null, '关时连接预算应为 null');
+    // 开: 预算按连接创建, 双向任一超限即拒
+    await reqT('/ips-ui', { ...baseEnv, FREECPU: '1', FREECPU_BYTES: '1000', FREECPU_CHUNKS: '3' });
+    const w1 = {};
+    const st = hook.IPF_连接预算(w1);
+    assert.ok(st && st.上限字节 === 1000 && st.上限块 === 3, '应按当前配置创建预算');
+    assert.equal(hook.IPF_连接预算(w1), st, '同一连接应复用同一预算 (重试不重置)');
+    assert.equal(hook.IPF_计入预算(st, 400), true);
+    assert.equal(hook.IPF_计入预算(st, 400), true);
+    assert.equal(hook.IPF_计入预算(st, 400), false, '字节超限应拒 (1200 > 1000)');
+    const w2 = {};
+    const st2 = hook.IPF_连接预算(w2);
+    assert.equal(hook.IPF_计入预算(st2, 1), true);
+    assert.equal(hook.IPF_计入预算(st2, 1), true);
+    assert.equal(hook.IPF_计入预算(st2, 1), true);
+    assert.equal(hook.IPF_计入预算(st2, 1), false, '块数超限应拒 (4 > 3)');
+    // 复位全局配置, 不影响后续测试
+    await reqT('/ips-ui', baseEnv);
+    assert.equal(hook.IPF_连接预算({}), null, '复位后应回到关态');
+});
+
+test('XHTTP packet-up 会话层: 认领/校验/拨号失败口径 (3.1.31)', async () => {
+    const ctx = { waitUntil() {} };
+    const UUID = '11111111-2222-4333-8444-555555555555';
+    const cfg = { UUID, '传输协议': 'xhttp', PATH: '/' };
+    const kvStore = { 'config.json': JSON.stringify(cfg) };
+    const envPU = {
+        ADMIN: 'test-admin-pass', UUID,
+        KV: { async get(k) { return kvStore[k] ?? null; }, async put(k, v) { kvStore[k] = v; } },
+    };
+    const 标识头 = UUID.slice(1, 7), 标识键 = '_' + UUID.slice(25, 31);
+    const marker = { [标识头]: 'https://x.test/?' + 标识键 + '=' + 'A'.repeat(400) };
+    const reqPU = (path, init = {}) => {
+        const r = new Request('https://x.test' + path, init);
+        Object.defineProperty(r, 'cf', { value: { colo: 'NRT', country: 'JP' } });
+        return r;
+    };
+    const vlessPacket = (uuidStr, host, port) => {
+        const hex = uuidStr.replace(/-/g, '');
+        const ub = new Uint8Array(16);
+        for (let i = 0; i < 16; i++) ub[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+        const hb = new TextEncoder().encode(host);
+        const out = new Uint8Array(1 + 16 + 1 + 1 + 2 + 1 + 1 + hb.length);
+        let o = 0;
+        out[o++] = 0; out.set(ub, o); o += 16; out[o++] = 0; out[o++] = 1;
+        out[o++] = (port >> 8) & 255; out[o++] = port & 255;
+        out[o++] = 2; out[o++] = hb.length; out.set(hb, o);
+        return out;
+    };
+    // 会话层在 Durable Object 里 (3.1.31 定版): Worker 侧只认领并转交。
+    // 本测试环境不绑 PU_SESSION, 所有被认领的请求应回 503 明示缺绑定
+    // (不静默掉进基底流式路径); DO 内部的解析/会话/拨号口径由线上
+    // E2E 实测覆盖 (Node 测试环境无 DO 运行时)。
+    const sid2 = 'b1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d5';
+    const post0 = await worker.fetch(reqPU('/' + sid2 + '/0', { method: 'POST', headers: marker, body: vlessPacket(UUID, 'example.com', 443) }), envPU, ctx);
+    assert.equal(post0.status, 503, 'POST /0 应被认领, 缺 DO 绑定回 503');
+    const getRes = await worker.fetch(reqPU('/' + sid2, { method: 'GET', headers: marker }), envPU, ctx);
+    assert.equal(getRes.status, 503, '下行 GET 应被认领, 缺 DO 绑定回 503');
+    if (getRes.body) await getRes.body.cancel().catch(() => {});
+    // 续包同样被认领 (DO 内部的 409/400 口径在 E2E 验)
+    const sid4 = 'd1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d7';
+    const orphan = await worker.fetch(reqPU('/' + sid4 + '/1', { method: 'POST', headers: marker, body: new Uint8Array([1, 2, 3]) }), envPU, ctx);
+    assert.equal(orphan.status, 503, '续包应被认领, 缺 DO 绑定回 503');
+    // Xray 形态会话号 (带连字符 UUID): POST 与 GET 同样应被认领
+    const sidX = 'a1b2c3d4-e5f6-a1b2-c3d4-e5f6a1b2c3d4';
+    const postX = await worker.fetch(reqPU('/' + sidX + '/0', { method: 'POST', headers: marker, body: vlessPacket(UUID, 'example.com', 443) }), envPU, ctx);
+    assert.equal(postX.status, 503, 'Xray 带连字符会话号的 POST /0 应被认领');
+    const getX = await worker.fetch(reqPU('/' + sidX, { method: 'GET', headers: marker }), envPU, ctx);
+    assert.equal(getX.status, 503, 'Xray 带连字符会话号的 GET 应被认领');
+    if (getX.body) await getX.body.cancel().catch(() => {});
+    // 无特征标记的同形态 GET: 不认领 (交还基底, 不应是 octet-stream)
+    const sid5 = 'e1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d8';
+    const noMark = await worker.fetch(reqPU('/' + sid5, { method: 'GET' }), envPU, ctx);
+    assert.ok(!(noMark.headers.get('content-type') || '').includes('application/octet-stream'), '无特征标记不应被会话层认领');
+    if (noMark.body) await noMark.body.cancel().catch(() => {});
+});
