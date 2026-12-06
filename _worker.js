@@ -1,4 +1,4 @@
-﻿/* edgetunnel-ipfilter integration 3.1.29 */
+﻿/* edgetunnel-ipfilter integration 3.1.31 */
 const Version = '2026-11-24 19:46:56';
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false;
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
@@ -422,6 +422,13 @@ async function IPF_尝试处理(url, env, request, ctx) {
             return null;
         }
         const cleanPath = rawPath.replace(/\/+$/, '') || '/';
+
+        // XHTTP packet-up 会话层 (3.1.31): stream 模式的长连接请求体会被
+        // CF 边缘扣下进不了 Worker, packet-up 把数据切成有限 POST 才能过。
+        // 只认领 packet-up 形态的请求 (路径尾带会话号/序号), 其余原样交还
+        // 基底 (stream-one、gRPC、WS 等一切既有路径不受影响)。
+        const PU响应 = await IPF_PU尝试处理(url, env, request, ctx);
+        if (PU响应) return PU响应;
 
         // 自研管理台路由 (2.2): 页面由本项目自带; POST /login 与
         // /admin/* 接口不在此处拦截, 交还 edgetunnel 原逻辑处理。
@@ -29929,7 +29936,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 				cachedCurrentVersionFullText = text;
 				cachedCurrentVersionNumber = parseVersionNumber(text);
 				const shortText = text.slice(0, 8);
-				versionValue.textContent = "整合版 3.1.29";
+				versionValue.textContent = "整合版 3.1.31";
 				versionBadge.dataset.health = '';
 				versionBadge.hidden = false;
 				versionBadge.style.display = 'flex';
@@ -30201,7 +30208,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 		}
 
 		async function updateVersionBadgeHealthByLatest(currentVersion) {
-			const currentVersionNumber = 30129;
+			const currentVersionNumber = 30131;
 			const latestVersionNumber = await fetchLatestOnlineVersionNumber();
 			const diff = currentVersionNumber - latestVersionNumber;
 			console.log(\`[Version] 版本比较: current=\${currentVersionNumber}, latest=\${latestVersionNumber}, diff=\${diff}\`);
@@ -30279,7 +30286,7 @@ const IPF_管理台HTML = `﻿<!DOCTYPE html>
 			const currentVersion = parseVersionNumber(currentVersionFullText);
 			const latestVersion = cachedLatestOnlineVersion || 0;
 			latestVersionValueEl.textContent = latestVersion ? \`整合版 \${Math.floor(latestVersion / 10000)}.\${Math.floor(latestVersion / 100) % 100}.\${latestVersion % 100}\` : '未知';
-			currentVersionValueEl.textContent = '整合版 3.1.29';
+			currentVersionValueEl.textContent = '整合版 3.1.31';
 
 			let healthKey = versionBadge.dataset.health || '';
 			if (!healthKey) {
@@ -46435,7 +46442,14 @@ async function CHN_准备条目(input, regions) {
     return await CHN_按地区过滤(raw, regions);
 }
 
-async function CHN_生成响应(kind, target, entryOrUrl, exitItems, origin, regions, name, traffic) {
+// 转换选项: XHTTP_CLASH 部署变量开启时, Clash 输出保留原生 xhttp
+// 节点 (需 Mihomo 新内核); 缺省关闭, xhttp 节点降级为 WS 发放。
+function CHN_转换选项(env) {
+    const v = env && env.XHTTP_CLASH;
+    return { xhttpNative: v === '1' || v === 'true' || v === true };
+}
+
+async function CHN_生成响应(kind, target, entryOrUrl, exitItems, origin, regions, name, traffic, opts) {
     try {
         if (regions) {
             const 筛选后提示 = '按所选地区筛选后没有可用节点 (地区无法判定的节点会保留; 仍为空说明输入中没有可识别的节点)。';
@@ -46449,9 +46463,9 @@ async function CHN_生成响应(kind, target, entryOrUrl, exitItems, origin, reg
         }
         let body, ctype;
         if (kind === 'chain') {
-            [body, ctype] = await CHN_核心.buildChainFor(target, entryOrUrl, exitItems, origin);
+            [body, ctype] = await CHN_核心.buildChainFor(target, entryOrUrl, exitItems, origin, opts);
         } else {
-            [body, ctype] = await CHN_核心.buildConfig(target, entryOrUrl, origin);
+            [body, ctype] = await CHN_核心.buildConfig(target, entryOrUrl, origin, opts);
         }
         return new Response(body, { headers: { 'content-type': ctype, 'Cache-Control': 'no-store', ...CHN_订阅名响应头(name), ...CHN_流量响应头(traffic) } });
     } catch (e) {
@@ -46593,9 +46607,9 @@ async function CHN_处理短链取用(letter, code, url, env, request) {
     let effTarget = CHN_字母格式[letter];
     if (!effTarget) effTarget = CHN_检测客户端格式(request) || rec.target;
     if (rec.kind === 'chain') {
-        return CHN_生成响应('chain', effTarget, rec.entry, rec.exit, url.origin, null, rec.name, rec.traffic);
+        return CHN_生成响应('chain', effTarget, rec.entry, rec.exit, url.origin, null, rec.name, rec.traffic, CHN_转换选项(env));
     }
-    return CHN_生成响应('conv', effTarget, rec.url, null, url.origin, rec.regions ? new Set(rec.regions) : null, rec.name, rec.traffic);
+    return CHN_生成响应('conv', effTarget, rec.url, null, url.origin, rec.regions ? new Set(rec.regions) : null, rec.name, rec.traffic, CHN_转换选项(env));
 }
 
 async function CHN_尝试处理(url, env, request, ctx) {
@@ -46626,7 +46640,7 @@ async function CHN_尝试处理(url, env, request, ctx) {
             const target = (url.searchParams.get('target') || '').toLowerCase();
             const sub = url.searchParams.get('url');
             if (!CHN_全部目标.includes(target) || !sub) return CHN_文本响应('missing or unsupported target/url', 400);
-            return CHN_生成响应('conv', target, sub, null, url.origin, CHN_解析地区(url), CHN_清洗订阅名(url.searchParams.get('name')), CHN_清洗流量(url.searchParams.get('traffic')));
+            return CHN_生成响应('conv', target, sub, null, url.origin, CHN_解析地区(url), CHN_清洗订阅名(url.searchParams.get('name')), CHN_清洗流量(url.searchParams.get('traffic')), CHN_转换选项(env));
         }
 
         if (cleanPath === '/chain') {
@@ -46634,14 +46648,14 @@ async function CHN_尝试处理(url, env, request, ctx) {
             const entry = url.searchParams.get('entry');
             const exit = url.searchParams.get('exit');
             if (!CHN_全部目标.includes(target) || !entry || !exit) return CHN_文本响应('missing target/entry/exit', 400);
-            return CHN_生成响应('chain', target, entry, exit, url.origin, CHN_解析地区(url), CHN_清洗订阅名(url.searchParams.get('name')), CHN_清洗流量(url.searchParams.get('traffic')));
+            return CHN_生成响应('chain', target, entry, exit, url.origin, CHN_解析地区(url), CHN_清洗订阅名(url.searchParams.get('name')), CHN_清洗流量(url.searchParams.get('traffic')), CHN_转换选项(env));
         }
 
         if (cleanPath === '/sub' && url.searchParams.has('url')) {
             const target = (url.searchParams.get('target') || '').toLowerCase();
             const sub = url.searchParams.get('url');
             if (CHN_全部目标.includes(target) && sub) {
-                return CHN_生成响应('conv', target, sub, null, url.origin, CHN_解析地区(url), CHN_清洗订阅名(url.searchParams.get('name')), CHN_清洗流量(url.searchParams.get('traffic')));
+                return CHN_生成响应('conv', target, sub, null, url.origin, CHN_解析地区(url), CHN_清洗订阅名(url.searchParams.get('name')), CHN_清洗流量(url.searchParams.get('traffic')), CHN_转换选项(env));
             }
             return CHN_文本响应('missing or unsupported target/url', 400);
         }
@@ -46721,9 +46735,9 @@ async function CHN_获取转换响应(convUrl, init, bridge) {
                     let body;
                     try {
                         if (entry) {
-                            [body] = await CHN_核心.buildChainFor(target, entry, items, origin);
+                            [body] = await CHN_核心.buildChainFor(target, entry, items, origin, CHN_转换选项(bridge && bridge.env));
                         } else {
-                            [body] = await CHN_核心.buildConfig(target, items, origin);
+                            [body] = await CHN_核心.buildConfig(target, items, origin, CHN_转换选项(bridge && bridge.env));
                         }
                     } catch (convErr) {
                         // 内置转换无法生成 (如 Surge 遇 VLESS 节点): 没有外部
@@ -46744,6 +46758,478 @@ async function CHN_获取转换响应(convUrl, init, bridge) {
         }
     } catch (e) { /* fall through to the external backend */ }
     return fetch(convUrl, init);
+}
+
+// ============================================================================
+// XHTTP packet-up 会话层 (integration 3.1.31, 本项目自研, 非基底功能)
+// ----------------------------------------------------------------------------
+// 背景 (2026-12-06 实测钉死): XHTTP 的 stream-one/stream-up 用一条永不结束
+// 的请求体传上行, 这类请求在 Cloudflare 边缘就被扣下/重置, 永远到不了
+// Worker。packet-up 把上行切成一串有限 POST (/<会话号>/<序号>), 下行用
+// 一条 GET 长连接取回, 能穿过边缘。
+// 会话为什么放进 Durable Object (2026-12-06 实测钉死): 在普通 Worker 里
+// 跨请求拼会话 (GET 持下行流 + POST 投递 + 套接字) 时, 处理器一返回,
+// 整个 isolate 约 0.3 秒就被运行时静默回收, 流与套接字一起死 — 裸
+// ReadableStream / TransformStream / 手动泵 / pipeTo / 处理器内拨号 /
+// 直连 fetcher 拨号六种形态全灭; 同账号同 zone 的极简 Worker 用相同
+// 写法却能长开并回数据, 证明是本成品 (7.4MB) 的 isolate 经济学问题,
+// 不是写法问题。Durable Object 是平台为跨请求有状态会话设计的底座:
+// 同一会话号的请求固定路由到同一 DO 实例, 实例在会话活跃期常驻。
+// 结构:
+//   Worker 侧 IPF_PU尝试处理: 只做认领判定 (路径形态/特征标记/填充校验/
+//     实例配置为 xhttp), 命中后把原请求转交 DO (内部头带 UUID 与 Free
+//     CPU 预算); 未命中原样交还基底, 零影响。部署缺 DO 绑定时命中请求
+//     回 503 明示, 不静默掉进基底流式路径装作能用。
+//   DO 侧 IPF_PUSession (一实例一会话):
+//     POST /<sid>/0    首包: 解析 VLESS 头 (仅 TCP), 存下, 回 200 空体
+//     POST /<sid>/<n>  续包: 按序号入队, 写循环按序写入套接字, 回 200
+//     GET  /<sid>      下行: 等首包到齐后在 DO 内直连拨号 (cloudflare:
+//                      sockets 单路直连, 不走基底 forwardataTCP — 它的
+//                      竞速败者悬空拒绝会拖死事件, 且 DO 内无 fetcher),
+//                      VLESS 响应头随下行首块带出, 套接字 readable 经
+//                      计数 transform pipeTo 到响应流。
+// 能力边界: 仅 VLESS/TCP (cmd=1); UDP 与 Trojan 的 packet-up 明确报错,
+// 不伪装成功; 出站只做直连, 无 proxyip 兜底 (基底 WS/stream 路径的
+// proxyip 不受影响)。stream 模式仍走基底原路径, 两者并行。
+// 会话号形态: Mihomo 用 32 位无连字符十六进制, Xray 用带连字符 UUID,
+// 两种都认 (归一化为无连字符小写作 DO 键)。
+// 部署要求: Worker 须绑 Durable Object 命名空间 PU_SESSION (类名
+// IPF_PUSession, SQLite 类迁移); 部署工具 cfdeploy 的 --do-pu 参数
+// 会带上。缺绑定时 packet-up 不可用 (503), 其余功能不受影响。
+// ============================================================================
+
+let IPF_PU配置缓存 = null; // { cfg, at }
+
+async function IPF_PU取配置(env) {
+    const now = Date.now();
+    if (IPF_PU配置缓存 && now - IPF_PU配置缓存.at < 30000) return IPF_PU配置缓存.cfg;
+    let cfg = null;
+    try {
+        const raw = env && env.KV ? await env.KV.get('config.json') : null;
+        if (raw) cfg = JSON.parse(raw);
+    } catch (e) { /* 配置读不到就不认领, 交还基底 */ }
+    IPF_PU配置缓存 = { cfg, at: now };
+    return cfg;
+}
+
+function IPF_PU日志(...args) {
+    try { if (typeof log === 'function') log(...args); } catch (e) { /* 基底 log 不可用时静默 */ }
+}
+
+function IPF_PU_UUID字节(uuid) {
+    const hex = String(uuid || '').replace(/-/g, '');
+    if (!/^[0-9a-fA-F]{32}$/.test(hex)) return null;
+    const out = new Uint8Array(16);
+    for (let i = 0; i < 16; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    return out;
+}
+
+// 解析 VLESS 首包 (与基底 读取叉HTTP首包 的 VLESS 分支同口径)。
+// 返回 { hostname, port, isUDP, rawData, respHeader } 或 null。
+function IPF_PU解析首包(data, uuid字节) {
+    if (!data || data.byteLength < 18) return null;
+    for (let i = 0; i < 16; i++) if (data[1 + i] !== uuid字节[i]) return null;
+    const optLen = data[17];
+    const cmdIndex = 18 + optLen;
+    if (data.byteLength < cmdIndex + 1) return null;
+    const cmd = data[cmdIndex];
+    if (cmd !== 1 && cmd !== 2) return null;
+    const portIndex = cmdIndex + 1;
+    if (data.byteLength < portIndex + 3) return null;
+    const port = (data[portIndex] << 8) | data[portIndex + 1];
+    const addressType = data[portIndex + 2];
+    const addressIndex = portIndex + 3;
+    let hostname = '', headerLen = -1;
+    const dec = new TextDecoder();
+    if (addressType === 1) {
+        if (data.byteLength < addressIndex + 4) return null;
+        hostname = Array.from(data.subarray(addressIndex, addressIndex + 4)).join('.');
+        headerLen = addressIndex + 4;
+    } else if (addressType === 2) {
+        if (data.byteLength < addressIndex + 1) return null;
+        const dl = data[addressIndex];
+        if (data.byteLength < addressIndex + 1 + dl) return null;
+        hostname = dec.decode(data.subarray(addressIndex + 1, addressIndex + 1 + dl));
+        headerLen = addressIndex + 1 + dl;
+    } else if (addressType === 3) {
+        if (data.byteLength < addressIndex + 16) return null;
+        const parts = [];
+        for (let i = 0; i < 8; i++) parts.push(((data[addressIndex + i * 2] << 8) | data[addressIndex + i * 2 + 1]).toString(16));
+        hostname = '[' + parts.join(':') + ']';
+        headerLen = addressIndex + 16;
+    } else {
+        return null;
+    }
+    if (!hostname || headerLen < 0) return null;
+    return {
+        hostname, port, isUDP: cmd === 2,
+        rawData: data.subarray(headerLen),
+        respHeader: new Uint8Array([data[0], 0]),
+    };
+}
+
+// Worker 侧认领 + 转交。返回 Response 表示已处理 (含错误口径),
+// 返回 null 表示不认领、交还基底原路径。
+async function IPF_PU尝试处理(url, env, request, ctx) {
+    try {
+        if (!env || !env.ADMIN) return null;
+        const method = request.method;
+        if (method !== 'GET' && method !== 'POST') return null;
+        // 路径预筛: 以 /<32位十六进制或带连字符UUID会话号>[/<序号>] 结尾
+        const pre = /([0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(\/[0-9]{1,6})?$/.exec(url.pathname);
+        if (!pre) return null;
+        const cfg = await IPF_PU取配置(env);
+        if (!cfg || !cfg.UUID) return null;
+        if (String(cfg['传输协议'] || '').toLowerCase() !== 'xhttp') return null;
+        const basePath = String(cfg.PATH || '/').replace(/\/+$/, '');
+        const tail = url.pathname.slice(basePath.length);
+        const m = /^\/([0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(\/([0-9]{1,6}))?$/.exec(tail);
+        if (!m) return null;
+        const sid = m[1].replace(/-/g, '').toLowerCase();
+        // 本机标识特征: 与基底同一判定; 无特征不认领, 特征在但填充
+        // 不合法回 400 (与基底叉HTTP口径一致)。
+        const [标识头, 标识键] = 获取本机标识(cfg.UUID);
+        const 有头 = !!request.headers.get(标识头);
+        const 有键 = !!url.searchParams.get(标识键);
+        if (!有头 && !有键) return null;
+        if (!校验叉HTTPPadding(request, 标识头, 标识键)) {
+            return new Response('Invalid Padding', { status: 400 });
+        }
+        if (!env.PU_SESSION || typeof env.PU_SESSION.idFromName !== 'function') {
+            IPF_PU日志('[packet-up] 已认领但部署缺 PU_SESSION (Durable Object) 绑定, 回 503');
+            return new Response('Packet-Up Unavailable: missing Durable Object binding', { status: 503 });
+        }
+        const headers = new Headers(request.headers);
+        headers.set('x-ipf-uuid', cfg.UUID);
+        // 默认反代IP 与基底同一算法 (env.PROXYIP 优先, 否则按 colo 现拼),
+        // DO 侧出站直连被平台策略拒时用它走 proxyip 中继 (基底同款兜底)。
+        {
+            let proxyip = '';
+            if (env.PROXYIP) {
+                const list = String(env.PROXYIP).split(/[\s,;]+/).filter(Boolean);
+                if (list.length) proxyip = list[Math.floor(Math.random() * list.length)];
+            }
+            if (!proxyip) {
+                const colo = (request.cf && request.cf.colo) || 'XXX';
+                try { proxyip = `${colo}.${特征码字典[0]}.${特征码字典[1]}SsSs.nEt`.toLowerCase(); } catch (e) { }
+            }
+            if (proxyip) headers.set('x-ipf-proxyip', proxyip);
+        }
+        const fc = (typeof IPF_解析FreeCPU === 'function') ? IPF_解析FreeCPU(env) : null;
+        if (fc) {
+            headers.set('x-ipf-fc-bytes', String(fc.字节));
+            headers.set('x-ipf-fc-chunks', String(fc.块));
+        }
+        const init = { method, headers };
+        if (method === 'POST') init.body = await request.arrayBuffer();
+        const stub = env.PU_SESSION.get(env.PU_SESSION.idFromName(sid));
+        return await stub.fetch(new Request(url.toString(), init));
+    } catch (e) {
+        IPF_PU日志(`[packet-up] 认领/转交异常: ${e && e.message || e}`);
+        return null;
+    }
+}
+
+// Durable Object: 一个实例服务一个 packet-up 会话。
+export class IPF_PUSession {
+    constructor(state, env) {
+        this.state = state;
+        this.env = env;
+        this.s = null;
+    }
+
+    新会话() {
+        return {
+            dead: false, socket: null, downWritable: null, downClosed: false,
+            respSent: false, respHeaderBytes: null,
+            firstPacket: null, firstWaiters: [],
+            upNextSeq: 0, upBuffer: new Map(), upWaiters: [],
+            abort: null, writer: null,
+            budget: null, usedBytes: 0, usedChunks: 0,
+            lastSeen: Date.now(),
+        };
+    }
+
+    DO日志(line) {
+        try { IPF_PU日志(line); } catch (e) { }
+        try {
+            const p = this.env.KV.put('dbgdo/' + Date.now() + '/' + Math.random().toString(36).slice(2, 8), String(line));
+            if (this.state && this.state.waitUntil) this.state.waitUntil(p);
+        } catch (e) { }
+    }
+
+    记预算(s, n) {
+        if (!s.budget) return true;
+        s.usedBytes += n; s.usedChunks += 1;
+        return s.usedBytes <= s.budget.bytes && s.usedChunks <= s.budget.chunks;
+    }
+
+    关会话(why) {
+        const s = this.s;
+        if (!s || s.dead) return;
+        s.dead = true;
+        this.DO日志(`[packet-up] DO 会话关闭: ${why || ''}`);
+        const fw = s.firstWaiters.splice(0);
+        for (const r of fw) { try { r(null); } catch (e) { } }
+        const uw = s.upWaiters.splice(0);
+        for (const r of uw) { try { r(); } catch (e) { } }
+        try { s.abort && s.abort.abort(); } catch (e) { }
+        try { s.socket && s.socket.close(); } catch (e) { }
+        if (s.downWritable && !s.downClosed) {
+            s.downClosed = true;
+            try {
+                const w = s.downWritable.getWriter();
+                w.close().catch(() => { });
+                try { w.releaseLock(); } catch (e) { }
+            } catch (e) { /* 管道持锁中, abort 已处理 */ }
+        }
+        this.s = null;
+    }
+
+    async alarm() {
+        const s = this.s;
+        if (!s) return;
+        if (Date.now() - s.lastSeen > 180000) { this.关会话('idle timeout'); return; }
+        try { await this.state.storage.setAlarm(Date.now() + 60000); } catch (e) { }
+    }
+
+    async 碰(s) {
+        s.lastSeen = Date.now();
+        try { await this.state.storage.setAlarm(Date.now() + 60000); } catch (e) { }
+    }
+
+    async fetch(request) {
+        const url = new URL(request.url);
+        const method = request.method;
+        const tail = /\/([0-9]{1,6})$/.exec(url.pathname);
+        const seq = tail ? parseInt(tail[1], 10) : -1;
+        const uuid = request.headers.get('x-ipf-uuid') || '';
+        const proxyipHdr = request.headers.get('x-ipf-proxyip') || '';
+        const uuid字节 = IPF_PU_UUID字节(uuid);
+        if (!uuid字节) return new Response('Bad Gateway', { status: 502 });
+        const fcBytes = parseInt(request.headers.get('x-ipf-fc-bytes') || '', 10);
+        const fcChunks = parseInt(request.headers.get('x-ipf-fc-chunks') || '', 10);
+        const budget = (Number.isFinite(fcBytes) && fcBytes > 0)
+            ? { bytes: fcBytes, chunks: Number.isFinite(fcChunks) && fcChunks > 0 ? fcChunks : 4096 }
+            : null;
+
+        if (method === 'GET') {
+            if (seq !== -1) return new Response('Bad Request', { status: 400 });
+            if (this.s && !this.s.dead) return new Response('Conflict', { status: 409 });
+            const s = this.新会话();
+            s.budget = budget;
+            s.proxyip = proxyipHdr;
+            this.s = s;
+            const ts = new TransformStream();
+            s.downWritable = ts.writable;
+            s.abort = new AbortController();
+            await this.碰(s);
+            // 等首包与拨号都在 DO 的 fetch 处理内推进 (DO 实例常驻,
+            // 不受普通 Worker 的 isolate 回收影响); 响应的 readable
+            // 先返回, 数据随管道流入。
+            this.state.waitUntil(this.建会话(s, uuid));
+            return new Response(ts.readable, {
+                status: 200,
+                headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' },
+            });
+        }
+
+        if (method === 'POST') {
+            const body = new Uint8Array(await request.arrayBuffer());
+            if (seq === 0) {
+                const s = this.s && !this.s.dead ? this.s : (this.s = this.新会话());
+                if (s.firstPacket || s.socket) return new Response('Conflict', { status: 409 });
+                if (!s.budget && budget) s.budget = budget;
+                if (!s.proxyip && proxyipHdr) s.proxyip = proxyipHdr;
+                const parsed = IPF_PU解析首包(body, uuid字节);
+                if (!parsed) return new Response('Bad Request', { status: 400 });
+                if (parsed.isUDP) {
+                    this.关会话('udp rejected');
+                    return new Response('UDP over packet-up not supported', { status: 400 });
+                }
+                s.firstPacket = parsed;
+                s.upNextSeq = 1;
+                await this.碰(s);
+                const fw = s.firstWaiters.splice(0);
+                for (const r of fw) { try { r(parsed); } catch (e) { } }
+                return new Response('', { status: 200 });
+            }
+            if (seq >= 1) {
+                const s = this.s;
+                if (!s || s.dead || (!s.firstPacket && !s.socket)) {
+                    return new Response('Session Not Ready', { status: 409 });
+                }
+                await this.碰(s);
+                if (seq >= s.upNextSeq && !s.upBuffer.has(seq)) {
+                    if (s.upBuffer.size >= 64) return new Response('Too Many Pending Packets', { status: 429 });
+                    s.upBuffer.set(seq, body);
+                    const uw = s.upWaiters.splice(0);
+                    for (const r of uw) { try { r(); } catch (e) { } }
+                }
+                return new Response('', { status: 200 });
+            }
+            return new Response('Bad Request', { status: 400 });
+        }
+
+        return new Response('Method Not Allowed', { status: 405 });
+    }
+
+    async DOH查询(name, type) {
+        try {
+            const r = await fetch('https://cloudflare-dns.com/dns-query?name=' + encodeURIComponent(name) + '&type=' + type, { headers: { accept: 'application/dns-json' } });
+            const j = await r.json();
+            return (j && j.Answer) || [];
+        } catch (e) { return []; }
+    }
+
+    async 试连(connect, host, port, ms) {
+        const cand = connect({ hostname: host, port });
+        try {
+            await Promise.race([
+                cand.opened,
+                new Promise((_, rej) => setTimeout(() => rej(new Error('connect timeout')), ms)),
+            ]);
+            return cand;
+        } catch (e) {
+            try { cand.close(); } catch (e2) { }
+            throw e;
+        }
+    }
+
+    // 出站拨号 (基底 egress 策略的 DO 版): 先直连 (域名 + DoH 解析 IP
+    // 都试 — 平台 egress 只放行一部分目标), 直连全败再走 proxyip 中继
+    // (与基底 解析地址端口/ connectProxyIP 同口径: TXT 优先、其次
+    // A/AAAA、按 (目标根域名+UUID) 种子洗牌取前 8、连 [IP]:443, 中继
+    // 按首包 SNI 转发 — 故兜底只对带 SNI 的流量 (TLS) 有效, 明文目标
+    // 以直连为准)。
+    async 拨号(s, parsed, uuid) {
+        const { connect } = await import('cloudflare:sockets');
+        const host = parsed.hostname, port = parsed.port;
+        let lastErr = null;
+        const directHosts = [host];
+        if (!/^[0-9.]+$/.test(host) && host[0] !== '[') {
+            const ans = await this.DOH查询(host, 'A');
+            for (const a of ans) if (a.type === 1 && a.data && !directHosts.includes(a.data)) directHosts.push(a.data);
+        }
+        for (const h of directHosts.slice(0, 3)) {
+            try { return await this.试连(connect, h, port, 3000); }
+            catch (e) { lastErr = e; }
+        }
+        const proxyip = s.proxyip;
+        if (proxyip) {
+            let pHost = proxyip, pPort = 443;
+            const pm = /^(.+):([0-9]+)$/.exec(proxyip);
+            if (pm && !proxyip.includes(']')) { pHost = pm[1]; pPort = parseInt(pm[2], 10) || 443; }
+            let candidates = [];
+            if (/^[0-9.]+$/.test(pHost)) {
+                candidates = [[pHost, pPort]];
+            } else {
+                const txt = await this.DOH查询(pHost, 'TXT');
+                for (const r of txt) {
+                    if (r.type !== 16 || !r.data) continue;
+                    let d = String(r.data);
+                    if (d.startsWith('"') && d.endsWith('"')) d = d.slice(1, -1);
+                    for (const piece of d.replace(/\\010/g, ',').replace(/\n/g, ',').split(',')) {
+                        const t = piece.trim();
+                        if (!t) continue;
+                        const mm = /^(.+):([0-9]+)$/.exec(t);
+                        candidates.push(mm ? [mm[1], parseInt(mm[2], 10) || 443] : [t, 443]);
+                    }
+                }
+                if (!candidates.length) {
+                    const arec = await this.DOH查询(pHost, 'A');
+                    for (const a of arec) if (a.type === 1 && a.data) candidates.push([a.data, pPort]);
+                }
+                if (!candidates.length) {
+                    const aaaa = await this.DOH查询(pHost, 'AAAA');
+                    for (const a of aaaa) if (a.type === 28 && a.data) candidates.push(['[' + a.data + ']', pPort]);
+                }
+                if (!candidates.length) candidates = [[pHost, pPort]];
+            }
+            candidates.sort((a, b) => a[0].localeCompare(b[0]));
+            const root = host.includes('.') ? host.split('.').slice(-2).join('.') : host;
+            let seed = [...(root + uuid)].reduce((a, c) => a + c.charCodeAt(0), 0);
+            candidates = [...candidates].sort(() => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff - 0.5).slice(0, 8);
+            for (const [ch, cp] of candidates) {
+                try {
+                    const sock = await this.试连(connect, ch, cp, 3000);
+                    this.DO日志(`[packet-up] DO proxyip 中继命中 ${ch}:${cp} -> ${host}:${port}`);
+                    return sock;
+                } catch (e) { lastErr = e; }
+            }
+        }
+        throw lastErr || new Error('dial failed');
+    }
+
+    // 等首包 (最长 20 秒) 后直连拨号, 接下行管道与上行写循环。
+    async 建会话(s, uuid) {
+        try {
+            let parsed = s.firstPacket;
+            if (!parsed) {
+                parsed = await Promise.race([
+                    new Promise(res => { s.firstWaiters.push(res); }),
+                    new Promise(res => setTimeout(() => res(null), 20000)),
+                ]);
+            }
+            if (!parsed || s.dead) { this.关会话('first packet timeout'); return; }
+            let sock = null;
+            try {
+                sock = await this.拨号(s, parsed, uuid);
+            } catch (e) {
+                this.DO日志(`[packet-up] DO 拨号失败 ${parsed.hostname}:${parsed.port}: ${e && e.message || e}`);
+                this.关会话('dial failed');
+                return;
+            }
+            if (s.dead) { try { sock.close(); } catch (e) { } return; }
+            s.socket = sock;
+            s.respHeaderBytes = parsed.respHeader;
+            if (parsed.rawData && parsed.rawData.length) {
+                if (!this.记预算(s, parsed.rawData.length)) { this.关会话('free-cpu budget exceeded'); return; }
+                const w = sock.writable.getWriter();
+                try { await w.write(parsed.rawData); } finally { try { w.releaseLock(); } catch (e) { } }
+            }
+            this.DO日志(`[packet-up] DO 会话建立 -> ${parsed.hostname}:${parsed.port}`);
+            // 下行: 套接字 readable -> 计数 transform (带出响应头 + Free
+            // CPU 预算) -> 响应流 writable, 全程 pipeTo 运行时管道。
+            const self = this;
+            const 计数流 = new TransformStream({
+                transform(chunk, ctrl) {
+                    if (!self.记预算(s, chunk.length)) {
+                        self.关会话('free-cpu budget exceeded');
+                        try { ctrl.error(new Error('budget exceeded')); } catch (e) { }
+                        return;
+                    }
+                    if (!s.respSent && s.respHeaderBytes) {
+                        ctrl.enqueue(s.respHeaderBytes);
+                        s.respSent = true;
+                    }
+                    ctrl.enqueue(chunk);
+                },
+            });
+            const 管道 = sock.readable.pipeThrough(计数流).pipeTo(s.downWritable, { signal: s.abort.signal });
+            管道.then(() => this.关会话('downlink pipe ended'), () => this.关会话('downlink pipe error'));
+            // 上行写循环: 按序号把 POST 续包写入套接字 (长期持写锁)。
+            try { s.writer = sock.writable.getWriter(); } catch (e) { s.writer = null; }
+            while (!s.dead) {
+                if (s.upBuffer.has(s.upNextSeq)) {
+                    const pkt = s.upBuffer.get(s.upNextSeq);
+                    s.upBuffer.delete(s.upNextSeq);
+                    if (!this.记预算(s, pkt.length)) { this.关会话('free-cpu budget exceeded'); return; }
+                    if (s.writer) { await s.writer.write(pkt); }
+                    else {
+                        const w = sock.writable.getWriter();
+                        try { await w.write(pkt); } finally { try { w.releaseLock(); } catch (e) { } }
+                    }
+                    s.upNextSeq++;
+                    continue;
+                }
+                await new Promise(res => { s.upWaiters.push(res); if (s.dead) res(); });
+            }
+        } catch (e) {
+            this.DO日志(`[packet-up] DO 建会话异常: ${e && e.message || e}`);
+            this.关会话('runner error');
+        }
+    }
 }
 
 ///////////////////////////////////////////////////////代理检测模块 (CHK)///////////////////////////////////////////////
@@ -59071,7 +59557,138 @@ function applyTransport(node, q) {
   } else if (net === "grpc") {
     const sn = q1(q, "serviceName");
     if (sn) node["grpc-opts"] = { "grpc-service-name": sn };
+  } else if (net === "xhttp") {
+    // XHTTP: capture the full parameter set so emitters can either
+    // keep the node native (Mihomo, opt-in) or degrade it to
+    // WebSocket with path/host intact (everywhere else). The xmux
+    // connection-reuse settings ride in the "extra" JSON (Xray-style
+    // keys) and map to Mihomo's reuse-settings (kebab-case keys).
+    const xh = {};
+    const path = q1(q, "path");
+    if (path) xh.path = path;
+    const host = q1(q, "host");
+    if (host) xh.host = host;
+    xh.mode = q1(q, "mode") || "auto";
+    // The deployment target is a Cloudflare-fronted Worker, and
+    // the CF edge rejects POSTs carrying Content-Type:
+    // application/grpc (verified live 2026-12-06: the edge answers
+    // 403 while the same body with any other content type reaches
+    // the Worker). Mihomo sends that header by default for
+    // stream-one/stream-up; no-grpc-header turns it off.
+    xh["no-grpc-header"] = true;
+    const extra = q1(q, "extra");
+    if (extra) {
+      try {
+        const ex = JSON.parse(extra) || {};
+        // The padding fields are load-bearing, not cosmetic: the
+        // edgetunnel-family server only routes a request to its
+        // XHTTP handler when the request carries this feature marker
+        // (a header named xPaddingHeader, or a query parameter named
+        // xPaddingKey, with a ~100+ byte padding value). Without
+        // them the session never reaches the XHTTP handler.
+        // x-padding-obfs-mode is the master switch: Mihomo only
+        // honors key/header/placement when it is true (default
+        // false, in which case it sends a default Referer padding
+        // the server does not recognize).
+        if (ex.xPaddingObfsMode) xh["x-padding-obfs-mode"] = true;
+        if (ex.xPaddingKey) xh["x-padding-key"] = String(ex.xPaddingKey);
+        if (ex.xPaddingHeader) xh["x-padding-header"] = String(ex.xPaddingHeader);
+        if (ex.xPaddingPlacement) xh["x-padding-placement"] = String(ex.xPaddingPlacement);
+        if (ex.xPaddingMethod) xh["x-padding-method"] = String(ex.xPaddingMethod);
+        const xm = ex.xmux;
+        if (xm && typeof xm === "object") {
+          const rs = {};
+          const XMUX_MAP = [
+            ["maxConnections", "max-connections"],
+            ["maxConcurrency", "max-concurrency"],
+            ["cMaxReuseTimes", "c-max-reuse-times"],
+            ["hMaxRequestTimes", "h-max-request-times"],
+            ["hMaxReusableSecs", "h-max-reusable-secs"],
+            ["hKeepAlivePeriod", "h-keep-alive-period"],
+          ];
+          for (const [src, dst] of XMUX_MAP) {
+            const v = xm[src];
+            if (v !== undefined && v !== null && v !== "") rs[dst] = v;
+          }
+          if (Object.keys(rs).length) xh["reuse-settings"] = rs;
+        }
+      } catch (e) { /* malformed extra: path/host/mode still apply */ }
+    }
+    node["xhttp-opts"] = xh;
+    const alpn = q1(q, "alpn");
+    if (alpn) {
+      node.alpn = alpn.split(",").map((s) => s.trim()).filter(Boolean);
+    }
   }
+}
+
+// XHTTP emission policy. A node parsed from an xhttp link carries
+// network "xhttp" plus xhttp-opts. Only Mihomo can consume that
+// natively, and only when the caller opts in (opts.xhttpNative —
+// older Mihomo kernels reject xhttp nodes outright, so the default
+// protects them). Share links (v2ray target) always keep xhttp: the
+// link format is the protocol's native habitat. Everywhere else the
+// node degrades to WebSocket with the same path/host, which the same
+// endpoint accepts — a working node on every client.
+function applyXhttpPolicy(nodes, target, opts) {
+  const native = !!(opts && opts.xhttpNative) && target === "clash";
+  if (native || target === "v2ray") {
+    // Kept-native XHTTP is always emitted as packet-up: the stream modes
+    // (stream-one / stream-up / auto) send one never-ending request body,
+    // which the Cloudflare edge holds and resets before it can reach a
+    // Worker (measured 2026-12-06, see integration CHANGELOG 3.1.31).
+    // packet-up's finite POSTs pass the edge, and packet-up is equally a
+    // standard mode against a native Xray server, so nothing is lost.
+    for (const n of nodes) {
+      if (String(n.network || "").toLowerCase() !== "xhttp") continue;
+      const xh = n["xhttp-opts"] || (n["xhttp-opts"] = {});
+      xh.mode = "packet-up";
+    }
+    return nodes;
+  }
+  for (const n of nodes) {
+    if (String(n.network || "").toLowerCase() !== "xhttp") continue;
+    const xh = n["xhttp-opts"] || {};
+    const ws = {};
+    if (xh.path) ws.path = xh.path;
+    if (xh.host) ws.headers = { Host: xh.host };
+    n.network = "ws";
+    if (Object.keys(ws).length) n["ws-opts"] = ws;
+    else delete n["ws-opts"];
+    delete n["xhttp-opts"];
+    delete n.alpn;
+  }
+  return nodes;
+}
+
+// Inverse of the applyTransport extra mapping, for share links:
+// rebuilds the "extra" JSON (xmux reuse settings + the padding
+// feature fields) from the node's xhttp-opts.
+function xmuxExtraOf(node) {
+  const xh = node["xhttp-opts"] || {};
+  const out = {};
+  const rs = xh["reuse-settings"];
+  if (rs) {
+    const XMUX_MAP = [
+      ["max-connections", "maxConnections"],
+      ["max-concurrency", "maxConcurrency"],
+      ["c-max-reuse-times", "cMaxReuseTimes"],
+      ["h-max-request-times", "hMaxRequestTimes"],
+      ["h-max-reusable-secs", "hMaxReusableSecs"],
+      ["h-keep-alive-period", "hKeepAlivePeriod"],
+    ];
+    const xm = {};
+    for (const [src, dst] of XMUX_MAP) {
+      if (rs[src] !== undefined) xm[dst] = rs[src];
+    }
+    if (Object.keys(xm).length) out.xmux = xm;
+  }
+  if (xh["x-padding-obfs-mode"]) out.xPaddingObfsMode = true;
+  if (xh["x-padding-key"]) out.xPaddingKey = xh["x-padding-key"];
+  if (xh["x-padding-header"]) out.xPaddingHeader = xh["x-padding-header"];
+  if (xh["x-padding-placement"]) out.xPaddingPlacement = xh["x-padding-placement"];
+  if (xh["x-padding-method"]) out.xPaddingMethod = xh["x-padding-method"];
+  return Object.keys(out).length ? JSON.stringify(out) : "";
 }
 
 function applyTlsUri(node, q) {
@@ -59701,6 +60318,7 @@ function nodeToShareLink(node) {
   }
   if (t === "vless") {
     const ro = realityOf(node);
+    const xh = net === "xhttp" ? (node["xhttp-opts"] || {}) : {};
     return `vless://${node.uuid || ""}@${host}:${port}` + q([
       ["encryption", "none"],
       ["security", ro ? "reality" : node.tls ? "tls" : "none"],
@@ -59708,16 +60326,25 @@ function nodeToShareLink(node) {
       ["pbk", ro ? ro["public-key"] || "" : ""],
       ["sid", ro ? ro["short-id"] || "" : ""],
       ["flow", node.flow || ""], ["type", net],
-      ["host", wsHostOf(node)], ["path", wsPathOf(node)],
+      ["host", net === "xhttp" ? (xh.host || "") : wsHostOf(node)],
+      ["path", net === "xhttp" ? (xh.path || "") : wsPathOf(node)],
+      ["mode", net === "xhttp" ? (xh.mode || "") : ""],
+      ["extra", net === "xhttp" ? xmuxExtraOf(node) : ""],
+      ["alpn", net === "xhttp" && Array.isArray(node.alpn) ? node.alpn.join(",") : ""],
       ["serviceName", net === "grpc" ? grpcNameOf(node) : ""],
       ["allowInsecure", scv ? "1" : ""],
     ]) + frag;
   }
   if (t === "trojan") {
+    const xh = net === "xhttp" ? (node["xhttp-opts"] || {}) : {};
     return `trojan://${encodeURIComponent(node.password || "")}` +
       `@${host}:${port}` + q([
-        ["sni", sni], ["type", net], ["host", wsHostOf(node)],
-        ["path", wsPathOf(node)],
+        ["sni", sni], ["type", net],
+        ["host", net === "xhttp" ? (xh.host || "") : wsHostOf(node)],
+        ["path", net === "xhttp" ? (xh.path || "") : wsPathOf(node)],
+        ["mode", net === "xhttp" ? (xh.mode || "") : ""],
+        ["extra", net === "xhttp" ? xmuxExtraOf(node) : ""],
+        ["alpn", net === "xhttp" && Array.isArray(node.alpn) ? node.alpn.join(",") : ""],
         ["serviceName", net === "grpc" ? grpcNameOf(node) : ""],
         ["allowInsecure", scv ? "1" : ""],
       ]) + frag;
@@ -60287,7 +60914,7 @@ function buildTextPlain(target, nodes) {
     "text/plain; charset=utf-8"];
 }
 
-async function mergeTextChain(target, entryItems, exitItems) {
+async function mergeTextChain(target, entryItems, exitItems, opts) {
   if (target === "v2ray") {
     // Share links have no chaining concept (no dialer-proxy, no
     // group indirection): a chain request degrades to the plain
@@ -60300,10 +60927,10 @@ async function mergeTextChain(target, entryItems, exitItems) {
     return buildTextPlain("v2ray", xnodes);
   }
   STAGE.cur = "entry-convert";
-  const enodes = chainPool(await gather(entryItems));
+  const enodes = applyXhttpPolicy(chainPool(await gather(entryItems)), target, opts);
   if (!enodes.length) throw new Error("没有可用节点");
   STAGE.cur = "exit-convert";
-  const xnodes = chainPool(await gather(exitItems));
+  const xnodes = applyXhttpPolicy(chainPool(await gather(exitItems)), target, opts);
   if (!xnodes.length) throw new Error("没有可用节点");
   STAGE.cur = "merge";
   const entries = renderPairs(target, enodes,
@@ -60318,10 +60945,10 @@ async function mergeTextChain(target, entryItems, exitItems) {
     "text/plain; charset=utf-8"];
 }
 
-function buildChainFor(target, entry, exit_, origin) {
-  if (target === "singbox") return mergeSingbox(entry, exit_, origin);
-  if (target === "clash") return mergeClash(entry, exit_, origin);
-  return mergeTextChain(target, entry, exit_);
+function buildChainFor(target, entry, exit_, origin, opts) {
+  if (target === "singbox") return mergeSingbox(entry, exit_, origin, opts);
+  if (target === "clash") return mergeClash(entry, exit_, origin, opts);
+  return mergeTextChain(target, entry, exit_, opts);
 }
 
 // ------------------------------------------------------- own rule system
@@ -60781,13 +61408,13 @@ function chainPool(nodes) {
   });
 }
 
-async function mergeSingbox(entryItems, exitItems, origin) {
+async function mergeSingbox(entryItems, exitItems, origin, opts) {
   STAGE.cur = "entry-convert";
-  const enodesRaw = chainPool(await gather(entryItems));
+  const enodesRaw = applyXhttpPolicy(chainPool(await gather(entryItems)), "singbox", opts);
   if (!enodesRaw.length) throw new Error("没有可用节点");
   const enodes = enodesRaw.map(sbEmit);
   STAGE.cur = "exit-convert";
-  const xnodesRaw = chainPool(await gather(exitItems));
+  const xnodesRaw = applyXhttpPolicy(chainPool(await gather(exitItems)), "singbox", opts);
   if (!xnodesRaw.length) throw new Error("没有可用节点");
   const xnodes = xnodesRaw.map(sbEmit);
   STAGE.cur = "merge";
@@ -60798,13 +61425,13 @@ async function mergeSingbox(entryItems, exitItems, origin) {
   return [await echFixBody(finishChainSingbox(built[0])), built[1]];
 }
 
-async function mergeClash(entryItems, exitItems, origin) {
+async function mergeClash(entryItems, exitItems, origin, opts) {
   STAGE.cur = "entry-convert";
-  const eproxRaw = chainPool(await gather(entryItems));
+  const eproxRaw = applyXhttpPolicy(chainPool(await gather(entryItems)), "clash", opts);
   if (!eproxRaw.length) throw new Error("没有可用节点");
   const eprox = eproxRaw.map(clashEmit);
   STAGE.cur = "exit-convert";
-  const xproxRaw = chainPool(await gather(exitItems));
+  const xproxRaw = applyXhttpPolicy(chainPool(await gather(exitItems)), "clash", opts);
   if (!xproxRaw.length) throw new Error("没有可用节点");
   const xprox = xproxRaw.map(clashEmit);
   STAGE.cur = "merge";
@@ -60822,14 +61449,18 @@ async function mergeClash(entryItems, exitItems, origin) {
 // it) is dropped. The four text targets are rendered natively by the
 // renderers above (buildTextPlain), so no target needs an external
 // subconverter anymore.
-async function buildConfig(target, items, origin) {
+async function buildConfig(target, items, origin, opts) {
   const nodes = await gather(items);
   if (!nodes.length) throw new Error("没有可用节点");
-  if (TEXT_TARGETS.has(target)) return buildTextPlain(target, nodes);
+  if (TEXT_TARGETS.has(target)) {
+    applyXhttpPolicy(nodes, target, opts);
+    return buildTextPlain(target, nodes);
+  }
   // Plain clash / sing-box conversions follow the HiClash script's
   // design: info nodes are filtered out and names normalized before
   // anything is emitted (chain conversions keep their own pipeline).
   const plain = preparePlainNodes(nodes);
+  applyXhttpPolicy(plain.nodes, target, opts);
   if (!plain.nodes.length) throw new Error("没有可用节点");
   if (target === "singbox") {
     const emitted = plain.nodes.map((n) => {
@@ -62570,6 +63201,7 @@ class="group h-12 flex items-center rounded-2xl bg-white dark:bg-slate-800 borde
 export default {
 	async fetch(request, env, ctx) {
 		try { globalThis.__IPF_自调用 = (r) => this.fetch(r, env, ctx); } catch (e) {}
+		try { globalThis.__IPF_FreeCPU配置 = IPF_解析FreeCPU(env); globalThis.__IPF_测试钩子 = { IPF_解析FreeCPU, IPF_连接预算, IPF_计入预算 }; } catch (e) {}
 		let 请求URL文本 = request.url.replace(/%5[Cc]/g, '').replace(/\\/g, '');
 		const 请求URL锚点索引 = 请求URL文本.indexOf('#');
 		const 请求URL主体部分 = 请求URL锚点索引 === -1 ? 请求URL文本 : 请求URL文本.slice(0, 请求URL锚点索引);
@@ -63239,7 +63871,11 @@ async function 处理叉HTTP请求(request, yourUUID, 反代上下文 = {}) {
 				while (true) {
 					const { done, value } = await 上行reader.read();
 					if (done) break;
-					if (value?.byteLength) await 上行合包器.写入(value);
+					if (value?.byteLength) {
+					const 预算 = IPF_连接预算(remoteConnWrapper);
+					if (预算 && !IPF_计入预算(预算, value.byteLength)) { 清理(new Error('[FreeCPU] xhttp uplink budget exceeded')); break; }
+					await 上行合包器.写入(value);
+				}
 				}
 			} finally {
 				abortController.signal.removeEventListener('abort', 取消上行reader);
@@ -63264,7 +63900,8 @@ async function 处理叉HTTP请求(request, yourUUID, 反代上下文 = {}) {
 		} finally {
 			try { writer.releaseLock() } catch (e) { }
 		}
-		await socket.readable.pipeTo(响应流.writable, { signal: abortController.signal });
+		const FreeCPU预算 = IPF_连接预算(remoteConnWrapper);
+		await (FreeCPU预算 ? socket.readable.pipeThrough(new TransformStream({ transform(chunk, controller) { if (!IPF_计入预算(FreeCPU预算, chunk.byteLength)) { try { 清理(new Error('[FreeCPU] xhttp downlink budget exceeded')); } catch (e) { } controller.error(new Error('[FreeCPU] downlink budget exceeded')); return; } controller.enqueue(chunk); } })) : socket.readable).pipeTo(响应流.writable, { signal: abortController.signal });
 	})();
 
 	void 上行Promise.catch(清理);
@@ -63688,7 +64325,8 @@ async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}) {
 					await remoteConnWrapper.retryConnect();
 				},
 				关闭连接,
-				名称: 'gRPC上行'
+				名称: 'gRPC上行',
+				IPF预算: IPF_连接预算(remoteConnWrapper)
 			});
 
 			const 写入远端 = async (payload, allowRetry = true) => {
@@ -63945,7 +64583,8 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}) {
 			await remoteConnWrapper.retryConnect();
 		},
 		关闭连接: err => 处理WS显式传输错误(err),
-		名称: 'WS上行'
+		名称: 'WS上行',
+		IPF预算: IPF_连接预算(remoteConnWrapper)
 	});
 
 	const 写入远端 = async (chunk, allowRetry = true) => {
@@ -64732,6 +65371,35 @@ async function SSAEAD解密(cryptoKey, nonceCounter, ciphertext) {
 	return new Uint8Array(pt);
 }
 
+// [edgetunnel-ipfilter] Free CPU 保护 (自研; 机制借鉴 byJoey/cfnew, 代码原创):
+// 经部署变量 FREECPU=1 开启 (默认关, 关时零行为变化)。开启后每条代理连接
+// 有一个双向共享预算: 转发字节上限 FREECPU_BYTES (默认 33554432 = 32 MiB)
+// 与数据块上限 FREECPU_CHUNKS (默认 4096), 任一超限即断开该连接; 客户端
+// 重连后重新计, 连接内重试不重置。这是流量/次数预算, 不承诺 CPU 绝不超限。
+function IPF_解析FreeCPU(env) {
+	try {
+		const 开 = String((env && env.FREECPU) || '').trim().toLowerCase();
+		if (开 !== '1' && 开 !== 'true' && 开 !== 'on') return null;
+		const 字节 = parseInt(String((env && env.FREECPU_BYTES) || ''), 10);
+		const 块 = parseInt(String((env && env.FREECPU_CHUNKS) || ''), 10);
+		return {
+			字节: Number.isFinite(字节) && 字节 > 0 ? 字节 : 33554432,
+			块: Number.isFinite(块) && 块 > 0 ? 块 : 4096,
+		};
+	} catch (e) { return null; }
+}
+function IPF_连接预算(连接包装) {
+	const 配置 = globalThis.__IPF_FreeCPU配置;
+	if (!配置 || !连接包装) return null;
+	if (!连接包装.__IPF预算) 连接包装.__IPF预算 = { 字节: 0, 块: 0, 上限字节: 配置.字节, 上限块: 配置.块 };
+	return 连接包装.__IPF预算;
+}
+function IPF_计入预算(状态, 字节数) {
+	状态.字节 += 字节数;
+	状态.块 += 1;
+	return 状态.字节 <= 状态.上限字节 && 状态.块 <= 状态.上限块;
+}
+
 async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnWrapper, yourUUID, request = null, 反代上下文 = {}, 允许木马反代 = false, 木马反代首包数据 = null, 仅建立连接 = false) {
 	const ctx反代IP = 反代上下文.反代IP || '';
 	const ctx代理类型 = 反代上下文.代理类型 !== undefined ? 反代上下文.代理类型 : null;
@@ -65245,7 +65913,7 @@ function 创建上行Grain合包流(目标字节 = 上行合包目标字节) {
 	};
 }
 
-function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列' }) {
+function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', IPF预算 = null }) {
 	const grain = 创建Grain收纳器(上行合包目标字节);
 	let draining = false;
 	let closed = false;
@@ -65350,6 +66018,14 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		if (!获取写入器() && !获取连接任务?.()) return false;
 		const chunk = 数据转Uint8Array(data);
 		if (!chunk.byteLength) return true;
+		if (IPF预算 && !IPF_计入预算(IPF预算, chunk.byteLength)) {
+			closed = true;
+			const err = new Error(`${名称}: Free CPU budget exceeded`);
+			clear(err);
+			log(`[${名称}] Free CPU 预算超限, 关闭连接`);
+			try { 关闭连接?.(err) } catch (_) { }
+			throw err;
+		}
 		const nextBytes = grain.字节数 + chunk.byteLength;
 		const nextItems = grain.条目数 + 1;
 		if (nextBytes > 上行队列最大字节 || nextItems > 上行队列最大条目) {
@@ -65610,6 +66286,7 @@ async function connectStreams(remoteSocket, webSocket, headerData, retryFunc, is
 				if (done) break;
 				if (!value || value.byteLength === 0) continue;
 				hasData = true;
+				{ const 预算 = IPF_连接预算(remoteConnWrapper); if (预算 && !IPF_计入预算(预算, value.byteLength)) throw new Error('[FreeCPU] downlink budget exceeded'); }
 				if (value.byteLength >= 下行Grain包字节) {
 					await 下行发送器.flush();
 					await 下行发送器.直接发送(value);
@@ -65625,6 +66302,7 @@ async function connectStreams(remoteSocket, webSocket, headerData, retryFunc, is
 				if (done) break;
 				if (!value || value.byteLength === 0) continue;
 				hasData = true;
+				{ const 预算 = IPF_连接预算(remoteConnWrapper); if (预算 && !IPF_计入预算(预算, value.byteLength)) throw new Error('[FreeCPU] downlink budget exceeded'); }
 				if (value.byteLength >= 下行Grain包字节) {
 					await 下行发送器.flush();
 					await 下行发送器.直接发送(value);
