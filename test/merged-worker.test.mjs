@@ -1115,3 +1115,77 @@ test('XHTTP packet-up 会话层: 认领/校验/拨号失败口径 (3.1.31)', asy
     assert.ok(!(noMark.headers.get('content-type') || '').includes('application/octet-stream'), '无特征标记不应被会话层认领');
     if (noMark.body) await noMark.body.cancel().catch(() => {});
 });
+
+test('伯乐优选: ipf://bole 指令展开种子节点 + 种子接口 (3.1.32)', async () => {
+    const links = await callSubWithAdd('ipf://bole?limit=3');
+    assert.equal(links.length, 3, 'bole limit=3 应出 3 个节点');
+    assert.ok(links.every(l => decodeURIComponent(l).includes('伯乐优选-HKG-')), '节点名应带伯乐优选标记');
+    const mixed = await callSubWithAdd('ipf://bole?limit=2\nipf://JP?limit=1');
+    assert.equal(mixed.length, 3, '混合: 伯乐 2 + 地区 1');
+    const seedRes = await call('https://x.test/bole-seed.json');
+    assert.equal(seedRes.status, 200);
+    const seed = JSON.parse(seedRes.body);
+    assert.ok(Array.isArray(seed.entries) && seed.entries.length >= 10, '种子条目应随包交付');
+    assert.ok(seed.entries.every(e => e.ip && e.colo), '种子条目含 IP 与机房');
+    assert.ok(!/userpc|probe|carrier|192\.168/.test(seedRes.body), '种子不得含私人信息标记');
+});
+
+test('订阅转换 (CHN): 用量中继 + 手填已用/到期 (3.1.32)', async () => {
+    const kvStore = {};
+    const env = {
+        UUID: '11111111-2222-4333-8444-555555555555',
+        KV: {
+            async get(k, opts) {
+                const v = kvStore[k];
+                if (v === undefined) return null;
+                if (opts && opts.type === 'arrayBuffer') return v instanceof ArrayBuffer ? v : new TextEncoder().encode(String(v)).buffer;
+                return typeof v === 'string' ? v : null;
+            },
+            async put(k, v) { kvStore[k] = v; },
+        },
+    };
+    const ctx = { waitUntil() {} };
+    const reqCHN = (path, init) => {
+        const r = new Request('https://x.test' + path, init);
+        Object.defineProperty(r, 'cf', { value: { colo: 'NRT', country: 'JP' } });
+        return r;
+    };
+    const prevFetch = globalThis.fetch;
+    const nodeText = CHN_VLESS('relay1.example.com', '中继节点');
+    globalThis.fetch = async (input) => {
+        const u = typeof input === 'string' ? input : input.url;
+        if (u.startsWith('https://subs.test/relay')) {
+            return new Response(Buffer.from(nodeText, 'utf8').toString('base64'), {
+                status: 200,
+                headers: { 'subscription-userinfo': 'upload=100; download=200; total=100000000000; expire=1893456000' },
+            });
+        }
+        if (u.includes('raw.githubusercontent.com')) return new Response(new Uint8Array(256).fill(7), { status: 200 });
+        return new Response('not found', { status: 404 });
+    };
+    try {
+        // 中继: 源订阅用量头应回伺到转换后订阅
+        const conv = await worker.fetch(reqCHN('/conv?target=clash&url=' + encodeURIComponent('https://subs.test/relay')), env, ctx);
+        assert.equal(conv.status, 200);
+        assert.equal(conv.headers.get('subscription-userinfo'),
+            'upload=100; download=200; total=100000000000; expire=1893456000', '源用量应中继');
+        // 手填: 短链存 used/expire, 取用时出头; 记录可回填
+        const shorten = await worker.fetch(reqCHN('/shorten', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target: 'clash', url: nodeText, traffic: '100G', used: '20G', expire: '2030-01-01' }),
+        }), env, ctx);
+        assert.equal(shorten.status, 200);
+        const code = (await shorten.text()).split('/').pop();
+        const viaShort = await worker.fetch(reqCHN('/m/' + code), env, ctx);
+        assert.equal(viaShort.status, 200);
+        const ui = viaShort.headers.get('subscription-userinfo') || '';
+        assert.ok(ui.includes('download=20000000000') && ui.includes('total=100000000000'), '手填已用/总量应出头: ' + ui);
+        assert.ok(/expire=\d{10}/.test(ui), '手填到期应出头: ' + ui);
+        const recRes = await worker.fetch(reqCHN('/api/link/' + code), env, ctx);
+        const rec = JSON.parse(await recRes.text());
+        assert.equal(rec.used, 20000000000, '记录应存 used');
+        assert.ok(rec.expire > 0, '记录应存 expire');
+    } finally {
+        globalThis.fetch = prevFetch;
+    }
+});
