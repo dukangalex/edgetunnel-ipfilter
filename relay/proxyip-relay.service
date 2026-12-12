@@ -1,0 +1,18 @@
+[Unit]
+Description=proxyip-relay (self-owned ProxyIP relay for edgetunnel-ipfilter)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/proxyip-relay -listen :443
+Restart=always
+RestartSec=3
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
