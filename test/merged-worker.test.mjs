@@ -1189,3 +1189,37 @@ test('订阅转换 (CHN): 用量中继 + 手填已用/到期 (3.1.32)', async ()
         globalThis.fetch = prevFetch;
     }
 });
+
+test('伯乐种子远程更新: 镜像新名单生效, 旧名单不覆盖 (3.1.33)', async () => {
+    const prevFetch = globalThis.fetch;
+    const remoteSeed = {
+        name: 'bole-seed', version: '2099-01-01.1', generated_at: '2099-01-01T00:00:00Z',
+        vantage: '境内家宽晚高峰', ttl_hours: 48, source: 'self-measured',
+        entries: [
+            { ip: '203.0.113.7', colo: 'HKG', tcp_ms: 60, tls_ms: 70, success_rate: 1, download_mbps: 2 },
+            { ip: '203.0.113.8', colo: 'HKG', tcp_ms: 61, tls_ms: 71, success_rate: 1, download_mbps: 2 },
+        ],
+    };
+    globalThis.fetch = async (input) => {
+        const u = typeof input === 'string' ? input : input.url;
+        if (u.includes('bole-seed.json')) return new Response(JSON.stringify(remoteSeed), { status: 200, headers: { 'content-type': 'application/json' } });
+        if (u === 'https://zip.cm.edu.kg/all.txt') return new Response(FIXTURE, { status: 200 });
+        return new Response('<!DOCTYPE html><title>dummy-home</title>', { status: 200 });
+    };
+    try {
+        const waits = [];
+        const ctx = { waitUntil(p) { waits.push(p); } };
+        const req1 = new Request('https://x.test/bole-seed.json');
+        Object.defineProperty(req1, 'cf', { value: { colo: 'NRT', country: 'JP' } });
+        await worker.fetch(req1, env, ctx);
+        await Promise.all(waits);
+        const res2 = await call('https://x.test/bole-seed.json');
+        const seed = JSON.parse(res2.body);
+        assert.equal(seed.version, '2099-01-01.1', '远程新种子应生效');
+        assert.equal(seed.entries.length, 2);
+        const links = await callSubWithAdd('ipf://bole?limit=2');
+        assert.ok(links.every(l => l.includes('@203.0.113.')), '展开应使用远程种子 IP');
+    } finally {
+        globalThis.fetch = prevFetch;
+    }
+});
