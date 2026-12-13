@@ -1,3 +1,12 @@
+## [integration 3.1.35] - 2026-12-13
+
+### XHTTP 节点缺省原生发放
+
+- 订阅转换的 Clash 输出缺省保留原生 xhttp 节点（Mihomo 新内核已支持；
+  纯 xhttp 服务端降级为 WS 根本连不上）。部署变量 XHTTP_CLASH=0 可关闭，
+  关闭时恢复降级 WS（仅适合同时支持 WS 的服务端）。
+- sing-box 无 XHTTP，维持降级不变。
+
 ## [integration 3.1.34] - 2026-12-13
 
 ### 订阅转换 DNS 双栈（吸收转换器 v1.1.19）

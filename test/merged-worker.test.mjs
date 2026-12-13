@@ -974,21 +974,21 @@ test('订阅转换 (CHN): XHTTP 节点捕获/原生/降级/回带 (3.1.30)', asy
         return new Response('not found', { status: 404 });
     };
     try {
-        // 默认 (开关关): Clash 输出降级为 WS, path/host 完整, 无 xhttp-opts
-        const off = await worker.fetch(reqT('/conv?target=clash&url=' + encodeURIComponent('https://subs.test/xhttp')), mkEnv({}), ctx);
+        // 显式关闭 (XHTTP_CLASH=0): Clash 输出降级为 WS, path/host 完整, 无 xhttp-opts
+        const off = await worker.fetch(reqT('/conv?target=clash&url=' + encodeURIComponent('https://subs.test/xhttp')), mkEnv({ XHTTP_CLASH: '0' }), ctx);
         assert.equal(off.status, 200);
         const offText = await off.text();
         assert.ok(offText.includes('network: ws'), '默认应降级为 ws');
         assert.ok(offText.includes('ws-opts') && offText.includes('path: /testpath') && offText.includes('Host: cdn.example.com'), '降级应保留 path/host');
         assert.ok(!offText.includes('xhttp-opts'), '默认不应出现 xhttp-opts');
 
-        // 开关开: Clash 输出原生 xhttp 节点 (含 reuse-settings 与 alpn)
-        const on = await worker.fetch(reqT('/conv?target=clash&url=' + encodeURIComponent('https://subs.test/xhttp')), mkEnv({ XHTTP_CLASH: '1' }), ctx);
+        // 缺省 (未设变量): Clash 输出原生 xhttp 节点 (含 reuse-settings 与 alpn)
+        const on = await worker.fetch(reqT('/conv?target=clash&url=' + encodeURIComponent('https://subs.test/xhttp')), mkEnv({}), ctx);
         assert.equal(on.status, 200);
         const onText = await on.text();
         assert.ok(onText.includes('network: xhttp'), '开启时应保留 network: xhttp');
         assert.ok(onText.includes('xhttp-opts'), '开启时应有 xhttp-opts');
-        assert.ok(onText.includes('path: /testpath') && onText.includes('host: cdn.example.com') && onText.includes('mode: packet-up'), 'xhttp-opts 应含 path/host/mode (原生保留时 mode 统一改写为 packet-up, 见 3.1.31)');
+        assert.ok(onText.includes('path: /testpath') && onText.includes('host: cdn.example.com') && onText.includes('mode: stream-one'), 'xhttp-opts 应含 path/host/mode (链接 mode 原样保留, 不再统一改写)');
         assert.ok(onText.includes('max-connections: 4') && onText.includes('h-max-request-times: 600'), 'xmux 应映射为 reuse-settings');
         assert.ok(onText.includes('no-grpc-header: true'), '必须关掉 grpc 内容类型头: CF 边缘会 403 掉 application/grpc 的 POST, XHTTP 根本到不了 Worker');
         assert.ok(onText.includes('x-padding-obfs-mode: true'), 'x-padding-obfs-mode 必须开启, 否则 Mihomo 忽略 key/header/placement 改用默认 Referer 填充');
