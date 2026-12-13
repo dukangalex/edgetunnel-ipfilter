@@ -1,3 +1,11 @@
+## [integration 3.1.37] - 2026-12-13
+
+### xhttp stream 模式提示标记（吸收转换器 v1.1.21）
+
+- 原生保留的 stream-up/stream-one xhttp 节点名后加
+  「（stream模式，CF后需packet-up）」标记，packet-up/auto 不标记，mode 不改。
+- 转换器页脚版本随源码更新至 v1.1.21。
+
 ## [integration 3.1.36] - 2026-12-13
 
 ### XHTTP 配套补齐（吸收转换器 v1.1.20）
