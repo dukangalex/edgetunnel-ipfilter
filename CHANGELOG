@@ -1,3 +1,22 @@
+## [integration 3.1.40] - 2026-12-13
+
+### packet-up 认领兼容 /proxyip= 路径前缀
+
+- 自家 xhttp 节点 path 带 /proxyip=<列表> 段时, packet-up 会话号
+  在其后, 原认领正则不匹配导致会话落回基底流式路径卡死。
+- 认领放宽为可选 proxyip 前缀段, 并把路径里的 proxyip 作为
+  DO 出站中继候选 (与基底 path 语义一致)。
+
+## [integration 3.1.39] - 2026-12-13
+
+### 自家 xhttp 节点发放改 packet-up（修复 stream-one 发放）
+
+- 转换器 v1.1.20 起保留链接 mode 后，自家实例发放的 xhttp 节点
+  （底座生成 stream-one）在 CF 边缘后流量卡死。
+- /sub 桥接对自家节点恒定同意自动改 packet-up：自家服务端就是
+  CF Worker，packet-up 是构造上正确的模式；外部订阅仍走
+  提示+同意口径不变。
+
 ## [integration 3.1.38] - 2026-12-13
 
 ### xhttp stream 同意自动改 packet-up（吸收转换器 v1.1.22）
