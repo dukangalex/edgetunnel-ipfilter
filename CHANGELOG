@@ -1,3 +1,12 @@
+## [integration 3.1.36] - 2026-12-13
+
+### XHTTP 配套补齐（吸收转换器 v1.1.20）
+
+- type=splithttp 别名归一为 xhttp。
+- sing-box 等无 xhttp 传输的格式降级 WS 时，节点名加「（xhttp降级WS）」标记，
+  不再静默降级。
+- 转换器页脚版本随源码更新至 v1.1.20。
+
 ## [integration 3.1.35] - 2026-12-13
 
 ### XHTTP 节点缺省原生发放
