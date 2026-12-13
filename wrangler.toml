@@ -1,8 +1,21 @@
+# edgetunnel-ipfilter — one-click deploy configuration.
+# The Deploy to Cloudflare button reads this file and provisions the
+# KV namespace and Durable Object automatically.
 name = "edgetunnel-ipfilter"
 main = "_worker.js"
 compatibility_date = "2025-11-04"
 keep_vars = true
 
-#[[kv_namespaces]]
-#binding = "KV"			#KV绑定名默认不可修改
-#id = ""				#KV数据库id
+# Required secrets are prompted during one-click deploy
+# (see .dev.vars.example): UUID and ADMIN.
+
+[[kv_namespaces]]
+binding = "KV"
+
+[[durable_objects.bindings]]
+name = "PU_SESSION"
+class_name = "IPF_PUSession"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["IPF_PUSession"]

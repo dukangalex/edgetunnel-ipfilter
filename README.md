@@ -14,6 +14,8 @@ Non-profit project. No commercial use. Please comply with local laws and regulat
 
 </div>
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/dukangalex/edgetunnel-ipfilter)
+
 ## Quick start
 
 1. **Deploy** with any method in the deployment section below, and bind your custom domain.

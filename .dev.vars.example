@@ -1,0 +1,4 @@
+# Required: your node UUID (generate one at https://www.uuidgenerator.net/)
+UUID=
+# Required: admin panel password (set a strong one; do not reuse UUID)
+ADMIN=

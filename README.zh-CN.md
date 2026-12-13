@@ -14,6 +14,9 @@
 
 </div>
 
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/dukangalex/edgetunnel-ipfilter)
+
 ## 快速开始
 
 1. 选下面任意一种方式部署，并绑定自定义域名。
