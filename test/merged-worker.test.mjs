@@ -1007,7 +1007,7 @@ test('订阅转换 (CHN): XHTTP 节点捕获/原生/降级/回带 (3.1.30)', asy
         const v2 = await worker.fetch(reqT('/conv?target=v2ray&url=' + encodeURIComponent('https://subs.test/xhttp')), mkEnv({}), ctx);
         assert.equal(v2.status, 200);
         const v2Text = Buffer.from(await v2.text(), 'base64').toString('utf8');
-        assert.ok(v2Text.includes('type=xhttp') && v2Text.includes('path=%2Ftestpath') && v2Text.includes('mode=packet-up') && v2Text.includes('host=cdn.example.com'), '分享链接应回带 xhttp 参数 (mode 改写为 packet-up)');
+        assert.ok(v2Text.includes('type=xhttp') && v2Text.includes('path=%2Ftestpath') && v2Text.includes('mode=stream-one') && v2Text.includes('host=cdn.example.com'), '分享链接应回带 xhttp 参数 (mode 原样保留)');
         assert.ok(v2Text.includes('extra=') && decodeURIComponent(v2Text.split('extra=')[1].split('&')[0]).includes('"maxConnections":4'), '分享链接 extra 应含 xmux');
         assert.ok(decodeURIComponent(v2Text.split('extra=')[1].split('&')[0]).includes('"xPaddingKey":"_555555"'), '分享链接 extra 应回带 padding 特征');
 
