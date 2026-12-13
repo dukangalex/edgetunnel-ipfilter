@@ -17,6 +17,9 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/dukangalex/edgetunnel-ipfilter)
 
+> 一键部署后请给 Worker 绑定自定义域名（Workers → 设置 → 域和路由）。默认 workers.dev 地址在部分账号上不可用。
+
+
 ## 快速开始
 
 1. 选下面任意一种方式部署，并绑定自定义域名。
