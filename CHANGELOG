@@ -1,3 +1,12 @@
+## [integration 3.1.38] - 2026-12-13
+
+### xhttp stream 同意自动改 packet-up（吸收转换器 v1.1.22）
+
+- 同意参 xhttp_packet=1（长链参数或页面勾选存短链 xpacket 字段）：
+  stream-up/stream-one 自动改 packet-up 并标记「（已自动改packet-up）」；
+  不带参维持提示标记不改。
+- 转换器页脚版本随源码更新至 v1.1.22。
+
 ## [integration 3.1.37] - 2026-12-13
 
 ### xhttp stream 模式提示标记（吸收转换器 v1.1.21）
