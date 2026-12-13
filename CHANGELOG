@@ -1,3 +1,13 @@
+## [integration 3.1.34] - 2026-12-13
+
+### 订阅转换 DNS 双栈（吸收转换器 v1.1.19）
+
+- sing-box 配置：DNS 策略改为双栈 v4 优先，fakeip 增加 IPv6 段，
+  新增国内/国外 IPv6 DNS 服务器与 CN 域名 AAAA 规则，TUN 入站加 IPv6 地址。
+- Clash 配置：TUN DNS 劫持补 IPv6，四组 DNS 名单补 IPv6 DoH 条目，
+  hosts 补 v6 地址，fake-ip 关闭映射。
+- 转换器页脚版本随源码更新至 v1.1.19。
+
 ## [integration 3.1.33] - 2026-12-12
 
 ### 伯乐种子远程更新通道：实例自动跟进新名单
