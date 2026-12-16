@@ -341,8 +341,8 @@ test('订阅转换 (CHN): 页面/直出/链式/短链/规则懒镜像', async ()
         assert.equal(chain.status, 200);
         const chainText = await chain.text();
         assert.ok(chainText.includes('dialer-proxy'), '链式 Clash 应有 dialer-proxy');
-        assert.ok(chainText.includes('⛓ 入口优选') && chainText.includes('⛓ 出口优选'), '链式应有入口/出口优选组');
-        assert.ok(chainText.includes('入口-') && chainText.includes('出口-'), '节点应按入口/出口改名');
+        assert.ok(chainText.includes('链式入口') && chainText.includes('链式落地'), '链式应有链式入口/链式落地组');
+        assert.ok(chainText.includes('⛓/'), '出口节点应带 ⛓/ 标记保留原名');
 
         const shorten = await worker.fetch(reqCHN('/shorten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'singbox', entry: 'https://subs.test/entry', exit: 'https://subs.test/exit' }) }), env, ctx);
         assert.equal(shorten.status, 200);
@@ -353,7 +353,7 @@ test('订阅转换 (CHN): 页面/直出/链式/短链/规则懒镜像', async ()
         const viaShort = await worker.fetch(reqCHN('/s/' + code), env, ctx);
         assert.equal(viaShort.status, 200);
         const sb = JSON.parse(await viaShort.text());
-        assert.ok(sb.outbounds.some((o) => o.detour === '⛓ 入口优选'), 'sing-box 链式应有 detour 指向入口优选');
+        assert.ok(sb.outbounds.some((o) => o.detour === '链式入口'), 'sing-box 链式应有 detour 指向入口优选');
 
         const viaShortClash = await worker.fetch(reqCHN('/m/' + code), env, ctx);
         assert.equal(viaShortClash.status, 200);
@@ -361,7 +361,7 @@ test('订阅转换 (CHN): 页面/直出/链式/短链/规则懒镜像', async ()
 
         const viaAdaptiveSb = await worker.fetch(reqCHN('/c/' + code, { headers: { 'User-Agent': 'sing-box/1.11' } }), env, ctx);
         assert.equal(viaAdaptiveSb.status, 200);
-        assert.ok(JSON.parse(await viaAdaptiveSb.text()).outbounds.some((o) => o.detour === '⛓ 入口优选'), '/c/ 带 sing-box UA 应自适应出 sing-box 链式');
+        assert.ok(JSON.parse(await viaAdaptiveSb.text()).outbounds.some((o) => o.detour === '链式入口'), '/c/ 带 sing-box UA 应自适应出 sing-box 链式');
 
         const viaAdaptiveFallback = await worker.fetch(reqCHN('/c/' + code, { headers: { 'User-Agent': 'SomeUnknownClient/1.0' } }), env, ctx);
         assert.equal(viaAdaptiveFallback.status, 200);
@@ -929,16 +929,16 @@ test('订阅转换 (CHN): 流量响应头 + 链式出口组收紧 15/50 (3.1.29)
         assert.equal(plain.headers.get('subscription-userinfo'), null, '不填流量不应带头');
         await plain.text();
 
-        // 链式出口组收紧: 出口 15/50, 入口维持 20/50
+        // 链式自动子组与 AngelaMihomo 对齐: interval 180 / tolerance 200
         const chain = await worker.fetch(reqT('/chain?target=clash&entry=' + encodeURIComponent('https://subs.test/entry') + '&exit=' + encodeURIComponent('https://subs.test/exit')), env, ctx);
         assert.equal(chain.status, 200);
         const chainText = await chain.text();
-        const exitBlock = groupBlock(chainText, '⛓ 出口优选');
-        assert.ok(exitBlock.includes('interval: 15'), '出口组检测间隔应为 15');
-        assert.ok(exitBlock.includes('tolerance: 50'), '出口组容差应为 50');
-        const entryBlock = groupBlock(chainText, '⛓ 入口优选');
-        assert.ok(entryBlock.includes('interval: 20'), '入口组检测间隔应维持 20');
-        assert.ok(entryBlock.includes('tolerance: 50'), '入口组容差应为 50');
+        const exitBlock = groupBlock(chainText, '链式落地-自动选择');
+        assert.ok(exitBlock.includes('interval: 180'), '落地自动子组检测间隔应为 180');
+        assert.ok(exitBlock.includes('tolerance: 200'), '落地自动子组容差应为 200');
+        const entryBlock = groupBlock(chainText, '链式入口-自动选择');
+        assert.ok(entryBlock.includes('interval: 180'), '入口自动子组检测间隔应为 180');
+        assert.ok(entryBlock.includes('tolerance: 200'), '入口自动子组容差应为 200');
     } finally {
         globalThis.fetch = prevFetch;
     }

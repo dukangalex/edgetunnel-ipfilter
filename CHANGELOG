@@ -1,3 +1,15 @@
+## [integration 3.1.43] - 2026-12-16
+
+### 同步上游
+
+- edgetunnel 基底更新至 cmliu fc736822: 1101 特征码去特征、伪装页
+  数字路径与响应头清理、xPadding 字段规范化 (致谢 cmliu/edgetunnel)。
+  注意: env.URL=1101 的旧部署升级后不再有 1101 伪装页。
+- 内建订阅转换同步至 v1.1.25-v1.1.35: 链式组与 AngelaMihomo 对齐
+  (可见链式入口组、组序默认代理/链式落地/链式入口)、WireGuard/WARP
+  与 WARP MASQUE 账号 JSON 输入、MASQUE 链式出口默认 h2。
+- best-cf-tools 数据刷新: 新增 CloudflareBestIP 条目 (共 8 项)。
+
 ## [integration 3.1.42] - 2026-12-14
 
 ### 吸收 CFPilot 三项机制 (自有化重实现, 致谢 xmwengxing/CFPilot)
